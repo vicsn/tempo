@@ -41,7 +41,10 @@ use tempo_primitives::{TempoConsensusContext, TempoHeader};
 use tempo_telemetry_util::display_duration;
 use tracing::{Level, debug, info, instrument, warn};
 
-use super::parent_state::TempoParentState;
+use super::{
+    parent_state::TempoParentState,
+    validity::{CheckedHeader, fresh_binding_matches},
+};
 use crate::{
     consensus::{Digest, block::Block},
     executor::DeferredCeremonyOutput,
@@ -180,12 +183,12 @@ impl Inner {
         let window_opened_millis = epoch_millis;
         let (timestamp, timestamp_millis_part) = (epoch_millis / 1000, epoch_millis % 1000);
 
-        let consensus_context = Some(TempoConsensusContext {
+        let consensus_context = TempoConsensusContext {
             epoch: round.epoch().get(),
             view: round.view().get(),
             parent_view: parent_view.get(),
             proposer: crate::utils::public_key_to_tempo_primitive(&leader),
-        });
+        };
 
         let proposer_public_key = crate::utils::public_key_to_b256(&self.public_key);
         // Charge preparation only through the peer-timeout cap, not twice to
@@ -201,7 +204,7 @@ impl Inner {
             timestamp,
             timestamp_millis_part,
             extra_data,
-            consensus_context,
+            Some(consensus_context),
         )
         .with_payload_build_budget(build_budget);
 
@@ -234,6 +237,7 @@ impl Inner {
         let proposal =
             Block::try_from_execution_block_with_encoded_cache(block, execution_block_encoded)
                 .wrap_err("built an invalid proposal")?;
+        proposal.ensure_fresh_binding(parent_digest, consensus_context)?;
         let proposal_elapsed = window_opened.elapsed();
         // Reserve the full validation estimate when pacing an early-finished proposal.
         let return_after = return_budget.saturating_sub(validation_latency_elapsed);
@@ -334,25 +338,16 @@ impl Inner {
         let round = context.round;
         let proposer = &context.leader;
 
-        // Commonware's Deferred wrapper already checks the embedded consensus
-        // context, but Inline (immediate mode) does not, so we must check it here.
-        let ctx = block
-            .header()
-            .consensus_context
-            .ok_or_eyre("missing consensus context")?;
-
-        let expected_ctx = TempoConsensusContext {
-            epoch: round.epoch().get(),
-            view: round.view().get(),
-            parent_view: context.parent.0.get(),
-            proposer: crate::utils::public_key_to_tempo_primitive(proposer),
-        };
-
-        ensure!(
-            ctx == expected_ctx,
-            "mismatch in consensus context for block `{}`. expected `{expected_ctx:?}`. got `{ctx:?}`",
-            block.digest()
-        );
+        // Inline relies on Tempo to bind the header to the voting context.
+        block.ensure_fresh_binding(
+            context.parent.1,
+            TempoConsensusContext {
+                epoch: round.epoch().get(),
+                view: round.view().get(),
+                parent_view: context.parent.0.get(),
+                proposer: crate::utils::public_key_to_tempo_primitive(proposer),
+            },
+        )?;
 
         if self.is_boundary(block.height()) {
             let proposed_outcome =
@@ -481,6 +476,26 @@ impl Inner {
     }
 }
 
+impl Block {
+    fn ensure_fresh_binding(
+        &self,
+        expected_parent: Digest,
+        expected_context: TempoConsensusContext,
+    ) -> eyre::Result<()> {
+        ensure!(
+            fresh_binding_matches(
+                self.parent_digest() == expected_parent,
+                self.header().consensus_context == Some(expected_context),
+            ),
+            "block `{}` must extend `{expected_parent}` with consensus context `{expected_context:?}`, got parent `{}` and context `{:?}`",
+            self.digest(),
+            self.parent_digest(),
+            self.header().consensus_context,
+        );
+        Ok(())
+    }
+}
+
 impl<TContext> commonware_consensus::Application<TContext> for Inner
 where
     TContext: Rng + Spawner + commonware_runtime::Metrics + Clock,
@@ -561,16 +576,21 @@ where
             None
         };
 
-        let proposed_outcome = match self.verify_header(block.inner(), &context).await {
-            Ok(proposed_outcome) => proposed_outcome,
+        let header = match self.verify_header(block.inner(), &context).await {
+            Ok(header) => CheckedHeader::new(header),
             Err(reason) => {
                 warn!(%reason, "header could not be verified; failing block");
                 return false;
             }
         };
 
-        match self.executor.verify_block(context, block.clone()).await {
-            Ok(Some(duration)) => {
+        let proposed_outcome = match self
+            .executor
+            .verify_block(context, block.clone())
+            .await
+            .map(|verdict| header.executed(verdict))
+        {
+            Ok(Some((proposed_outcome, duration))) => {
                 self.estimator.on_block_verified(
                     block.height().get(),
                     ValidationLatencyWorkload::new(
@@ -583,13 +603,14 @@ where
                 // Only the local clock gates voting: in deferred mode this
                 // delays certification, while notarization may happen earlier.
                 wait_until_timestamp(&runtime, block.inner().timestamp_millis()).await;
+                proposed_outcome
             }
             Ok(None) => return false,
             Err(error) => {
                 warn!(%error, "executor could not verify the block; abstaining");
                 return std::future::pending().await;
             }
-        }
+        };
 
         // Only a boundary block carries a DKG outcome. Compare it after
         // `verify_block`: our outcome reads the parent's state, which the
@@ -864,8 +885,64 @@ fn deferred_ceremony_output(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloy_primitives::B256;
+    use commonware_cryptography::{Signer as _, ed25519::PrivateKey};
     use commonware_runtime::{Runner as _, deterministic};
     use reth_consensus::ConsensusError;
+    use reth_node_core::primitives::SealedBlock;
+
+    #[test]
+    fn fresh_binding_checks_payload_parent_and_context() {
+        let parent = Digest(B256::repeat_byte(1));
+        let context = TempoConsensusContext {
+            epoch: 4,
+            view: 3,
+            parent_view: 2,
+            proposer: crate::utils::public_key_to_tempo_primitive(&PublicKey::from(
+                PrivateKey::from_seed(0),
+            )),
+        };
+        let block = Block::from_execution_block_unchecked(SealedBlock::seal_slow(
+            tempo_primitives::Block {
+                header: TempoHeader {
+                    inner: alloy_consensus::Header {
+                        parent_hash: parent.0,
+                        ..Default::default()
+                    },
+                    consensus_context: Some(context),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ));
+        block.ensure_fresh_binding(parent, context).unwrap();
+
+        let other_parent = Digest(B256::repeat_byte(2));
+        assert_eq!(
+            block
+                .ensure_fresh_binding(other_parent, context)
+                .unwrap_err()
+                .to_string(),
+            format!(
+                "block `{}` must extend `{other_parent}` with consensus context `{context:?}`, got parent `{parent}` and context `{:?}`",
+                block.digest(),
+                Some(context),
+            ),
+        );
+
+        let other_context = TempoConsensusContext { view: 4, ..context };
+        assert_eq!(
+            block
+                .ensure_fresh_binding(parent, other_context)
+                .unwrap_err()
+                .to_string(),
+            format!(
+                "block `{}` must extend `{parent}` with consensus context `{other_context:?}`, got parent `{parent}` and context `{:?}`",
+                block.digest(),
+                Some(context),
+            ),
+        );
+    }
 
     #[test_case::test_case(false ; "pre-T15")]
     #[test_case::test_case(true ; "T15")]

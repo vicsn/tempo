@@ -1,0 +1,22 @@
+[package]
+name = "tempo-verification-fresh-validity"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "../../crates/consensus/src/consensus/application/validity/formal/extract.rs"
+
+[workspace]
+
+[dependencies]
+commonware-verification-simplex = { path = "../../../monorepo-simplex-auditable/verification/simplex" }
+
+[package.metadata.charon]
+include = [
+    "commonware_verification_simplex::formal::quorum_model::Member",
+    "commonware_verification_simplex::formal::quorum_model::NotarizeReceipt",
+    "commonware_verification_simplex::formal::replay::model::Crash",
+    "commonware_verification_simplex::formal::quorum_model::admitted_before",
+    "commonware_verification_simplex::threshold::*",
+]
