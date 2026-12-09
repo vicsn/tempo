@@ -66,7 +66,7 @@ use tempo_primitives::TempoHeader;
 use tracing::{Level, Span, debug, error, error_span, info, instrument, warn, warn_span};
 
 use crate::{
-    consensus::{Digest, application::Application},
+    consensus::{Digest, application::Application, coded::notarization::supports_committee},
     epoch::manager::ingress::{EpochTransition, Exit},
     storage::FinalizedBlocksProvider as _,
 };
@@ -318,7 +318,7 @@ where
         let n_participants = participants.len();
         if matches!(self.config.mode, Mode::Coded { .. }) {
             ensure!(
-                (4..=49_153).contains(&n_participants),
+                supports_committee(n_participants),
                 "Reed–Solomon coded consensus supports 4 to 49153 participants"
             );
         }

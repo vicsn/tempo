@@ -1,0 +1,10 @@
+[package]
+name = "tempo-verification-notarization"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "../../crates/consensus/src/consensus/coded/notarization/formal/extract.rs"
+
+[workspace]

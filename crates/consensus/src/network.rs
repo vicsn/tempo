@@ -53,7 +53,7 @@ pub(crate) fn max_message_size(max_participants: NonZeroU32) -> u32 {
 pub(crate) fn coded_max_message_size(max_participants: NonZeroU32) -> eyre::Result<u32> {
     let n = max_participants.get();
     eyre::ensure!(
-        (4..=49_153).contains(&n),
+        coded::notarization::supports_committee(n as usize),
         "Reed–Solomon coded consensus supports 4 to 49153 peers"
     );
     Ok(commonware_p2p::max_message_size([

@@ -1,0 +1,9 @@
+name = "tempo_notarization"
+defaultTargets = ["TempoNotarization"]
+
+[[require]]
+name = "commonware_verification"
+path = "../../lean"
+
+[[lean_lib]]
+name = "TempoNotarization"

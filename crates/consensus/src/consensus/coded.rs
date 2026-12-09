@@ -36,6 +36,8 @@ use tokio::sync::oneshot;
 use super::{Block, Digest, application};
 use crate::{alias, epoch::SchemeProvider};
 
+pub(crate) mod notarization;
+
 pub(crate) type Code = ReedSolomon<Sha256>;
 pub(crate) type Commitment = CodingCommitment<Candidate, Code, Sha256>;
 pub(crate) type Variant = Coding<Candidate, Code, Sha256, PublicKey>;
