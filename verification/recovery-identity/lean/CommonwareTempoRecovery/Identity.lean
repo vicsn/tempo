@@ -15,30 +15,53 @@ namespace tempo_verification_recovery.formal.proofs
 
 open claims
 
+open environment.commonware environment.model
+
+private theorem accepts_whole_spec {T : Type _} (I : Identity T) (identity : T)
+    (a : Response) (commitment : Commitment) (annotation : Annotation)
+    (d r : U64) (hd : I.digest identity a.execution = .ok d)
+    (hr : I.root identity a.wire = .ok r) :
+    accepts_whole I identity a commitment annotation =
+      .ok (decide (a.config.val = commitment.config.val ∧ d.val = commitment.block.val ∧
+        a.context.val = commitment.context.val ∧
+        ((match annotation with
+          | .Untrusted => false
+          | _ => true) = true ∨ r.val = commitment.root.val))) := by
+  cases annotation <;>
+    by_cases hConfig : a.config.val = commitment.config.val <;>
+    by_cases hDigest : d.val = commitment.block.val <;>
+    by_cases hContext : a.context.val = commitment.context.val <;>
+    by_cases hRoot : r.val = commitment.root.val <;>
+    simp [accepts_whole, decisions.expected_commitment, decisions.authenticates_commitment,
+      decisions.from_decoded, Commitment.Insts.CoreCmpPartialEqCommitment.eq,
+      core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default, hd, hr, UScalar.eq_equiv, hConfig, hDigest,
+      hContext, hRoot]
+
 theorem delivered_execution_agrees_true : claim% delivered_execution_agrees := by
-  rintro T I identity ⟨a, b, digest, root, a_checked, b_checked⟩ digest_ok root_ok
+  rintro T I identity ⟨a, b, digest, root, context, config, aAnnotation, bAnnotation⟩ digest_ok root_ok
   obtain ⟨ad, had⟩ := digest_ok identity a.execution
   obtain ⟨bd, hbd⟩ := digest_ok identity b.execution
   obtain ⟨ar, har⟩ := root_ok identity a.wire
   obtain ⟨br, hbr⟩ := root_ok identity b.wire
-  by_cases ha : ad.val = digest.val <;> by_cases hb : bd.val = digest.val <;>
-    simp [delivered_execution_agrees, environment.model.accepts_whole, claims.terms.execution_collision,
-      had, hbd, har, hbr, UScalar.eq_equiv, ha, hb]
-  all_goals by_cases haRoot : ar.val = root.val <;> by_cases hbRoot : br.val = root.val <;>
-    by_cases hExec : a.execution.val = b.execution.val <;>
-    cases a_checked <;> cases b_checked <;> simp [haRoot, hbRoot, hExec]
+  simp only [delivered_execution_agrees, accepts_whole_spec I identity _ _ _ ad ar had har,
+    accepts_whole_spec I identity _ _ _ bd br hbd hbr]
+  by_cases h : a.execution.val = b.execution.val
+  · simp [UScalar.eq_equiv, h]
+  · simp [claims.terms.execution_collision, UScalar.eq_equiv, h, had, hbd]
+    omega
 
 theorem checked_wire_agrees_true : claim% checked_wire_agrees := by
-  rintro T I identity ⟨a, b, digest, root⟩ digest_ok root_ok
+  rintro T I identity ⟨a, b, digest, root, context, config⟩ digest_ok root_ok
   obtain ⟨ad, had⟩ := digest_ok identity a.execution
   obtain ⟨bd, hbd⟩ := digest_ok identity b.execution
   obtain ⟨ar, har⟩ := root_ok identity a.wire
   obtain ⟨br, hbr⟩ := root_ok identity b.wire
-  by_cases ha : ad.val = digest.val <;> by_cases hb : bd.val = digest.val <;>
-    simp [checked_wire_agrees, environment.model.accepts_whole, claims.terms.wire_collision,
-      had, hbd, har, hbr, UScalar.eq_equiv, ha, hb]
-  all_goals by_cases haRoot : ar.val = root.val <;> by_cases hbRoot : br.val = root.val <;>
-    by_cases hWire : a.wire.val = b.wire.val <;> simp [haRoot, hbRoot, hWire]
+  simp only [checked_wire_agrees, accepts_whole_spec I identity _ _ _ ad ar had har,
+    accepts_whole_spec I identity _ _ _ bd br hbd hbr]
+  by_cases h : a.wire.val = b.wire.val
+  · simp [UScalar.eq_equiv, h]
+  · simp [claims.terms.wire_collision, UScalar.eq_equiv, h, har, hbr]
+    omega
 
 theorem decoded_wire_is_retained_true : claim% decoded_wire_is_retained := by
   rintro ⟨unread, received⟩

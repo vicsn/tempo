@@ -17,4 +17,6 @@ theorem fresh_finality_binds_parent.holds : claim% fresh_finality_binds_parent :
 
 theorem quorums_include_honest_votes.holds : claim% quorums_include_honest_votes := proofs.quorums_include_honest_votes_true
 
+theorem reproposal_routing.holds : claim% reproposal_routing := proofs.reproposal_routing_true
+
 end tempo_parent_binding.formal.claims

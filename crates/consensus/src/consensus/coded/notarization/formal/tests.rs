@@ -51,36 +51,40 @@ fn partial_votes_are_not_a_notarization() {
 
 #[test]
 fn counts_distinct_authenticated_slots_for_the_same_commitment() {
-    use super::environment::model::{Member, collect};
-    let members = |last| {
+    use super::environment::model::{Member, ShardCheck, collect};
+    let members = |last: (u64, usize, bool)| {
         [
             Member {
                 voted_for: Some(3),
                 byzantine: true,
-                checked: None,
+                received: None,
                 encoded: None,
             },
             Member {
                 voted_for: Some(3),
                 byzantine: false,
-                checked: None,
+                received: None,
                 encoded: Some(3),
             },
             Member {
                 voted_for: None,
                 byzantine: false,
-                checked: None,
+                received: None,
                 encoded: None,
             },
             Member {
                 voted_for: Some(3),
                 byzantine: false,
-                checked: Some(last),
+                received: Some(ShardCheck {
+                    commitment: last.0,
+                    index: last.1,
+                    passed: last.2,
+                }),
                 encoded: None,
             },
         ]
     };
-    let valid = members((3, 3));
+    let valid = members((3, 3, true));
     let counts = collect(&valid, 1, 3).unwrap();
     assert!(authenticated_roster_has_shards(
         &AuthenticatedRosterHasShards {
@@ -103,7 +107,8 @@ fn counts_distinct_authenticated_slots_for_the_same_commitment() {
     assert!(admissible(&counts));
     assert_eq!(counts.peer_shard_checks, 1);
     assert!(counts.proposer_encoded);
-    assert!(collect(&members((3, 2)), 1, 3).is_none());
-    assert!(collect(&members((4, 3)), 1, 3).is_none());
-    assert!(collect(&members((3, 3)), 2, 3).is_none());
+    assert!(collect(&members((3, 2, true)), 1, 3).is_none());
+    assert!(collect(&members((4, 3, true)), 1, 3).is_none());
+    assert!(collect(&members((3, 3, true)), 2, 3).is_none());
+    assert!(collect(&members((3, 3, false)), 1, 3).is_none());
 }

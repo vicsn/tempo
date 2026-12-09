@@ -1,6 +1,9 @@
 use super::{
     claims::{inputs::*, *},
-    environment::model::{Identity, Response, accepts_whole},
+    environment::{
+        commonware::{Annotation, Commitment},
+        model::{Identity, Response, accepts_whole},
+    },
 };
 
 struct Example;
@@ -20,14 +23,50 @@ fn certified_root_can_be_reused_for_a_distinct_payload() {
     let a = Response {
         execution: 1,
         wire: 3,
+        context: 2,
+        config: 4,
     };
     let b = Response {
         execution: 1,
         wire: 5,
+        ..a
     };
-    assert!(accepts_whole(&Example, &a, 1, 3, true));
-    assert!(accepts_whole(&Example, &b, 1, 3, false));
-    assert!(!accepts_whole(&Example, &b, 1, 3, true));
+    let commitment = Commitment {
+        block: 1,
+        root: 3,
+        context: 2,
+        config: 4,
+    };
+    assert!(accepts_whole(
+        &Example,
+        &a,
+        commitment,
+        Annotation::Untrusted {}
+    ));
+    assert!(accepts_whole(
+        &Example,
+        &b,
+        commitment,
+        Annotation::Certified {}
+    ));
+    assert!(!accepts_whole(
+        &Example,
+        &b,
+        commitment,
+        Annotation::Untrusted {}
+    ));
+    assert!(!accepts_whole(
+        &Example,
+        &Response { context: 0, ..b },
+        commitment,
+        Annotation::Finalized(())
+    ));
+    assert!(!accepts_whole(
+        &Example,
+        &Response { config: 0, ..b },
+        commitment,
+        Annotation::Finalized(())
+    ));
     assert!(delivered_execution_agrees(
         &Example,
         &DeliveredExecutionAgrees {
@@ -35,8 +74,10 @@ fn certified_root_can_be_reused_for_a_distinct_payload() {
             b,
             digest: 1,
             root: 3,
-            a_checked: true,
-            b_checked: false
+            context: 2,
+            config: 4,
+            a_annotation: Annotation::Untrusted {},
+            b_annotation: Annotation::Certified {}
         }
     ));
     assert!(checked_wire_agrees(
@@ -45,7 +86,9 @@ fn certified_root_can_be_reused_for_a_distinct_payload() {
             a,
             b,
             digest: 1,
-            root: 3
+            root: 3,
+            context: 2,
+            config: 4
         }
     ));
 }

@@ -5,7 +5,13 @@ pub(crate) mod inputs;
 mod terms;
 
 use super::super::parent_binding::{execution_parent_matches, parent_matches};
-use super::environment::{harness::application_accepts, model};
+use super::environment::{
+    commonware::{
+        is_inferred_reproposal_at_certify, is_valid_reproposal_at_verify, verify_proposal,
+    },
+    harness::application_accepts,
+    model,
+};
 use terms::binds_or_collides;
 
 /// **Decoding compares the execution parent and the block named by the commitment.** (Safety
@@ -69,6 +75,7 @@ pub(crate) fn fresh_finality_binds_parent<THash: model::ContextHash>(
 ) -> bool {
     let inputs::FreshFinalityBindsParent {
         ref advertised,
+        active_config,
         ref candidate,
         ref selected,
         uses_embedded_context,
@@ -81,20 +88,53 @@ pub(crate) fn fresh_finality_binds_parent<THash: model::ContextHash>(
     }
     let selected_tag = hash.hash(selected);
     let embedded_tag = hash.hash(&candidate.context);
-    if selected_tag != advertised.context
-        || !candidate.commitment.eq(advertised)
-        || embedded_tag != candidate.commitment.context
-    {
+    if !matches!(
+        verify_proposal(advertised, &selected.parent.1, active_config, selected_tag),
+        Ok(false)
+    ) {
         return true;
     }
 
-    let embedded = &candidate.context.parent;
-    let local_accepted = application_accepts(candidate, &selected.parent);
-    let embedded_accepted = application_accepts(candidate, embedded);
+    let local_accepted = application_accepts(candidate, selected, advertised, embedded_tag);
+    let embedded_accepted =
+        application_accepts(candidate, &candidate.context, advertised, embedded_tag);
     if (uses_embedded_context && !embedded_accepted) || (!uses_embedded_context && !local_accepted)
     {
         return true;
     }
 
     binds_or_collides(candidate, selected, embedded_tag, selected_tag)
+}
+
+/// **The re-proposal routes require the epoch boundary.** (Safety and liveness.)
+/// Verify-time eligibility also requires reusing the exact parent commitment
+/// and the active config. Embedded-context certification infers the route
+/// from a strictly later view in the same epoch.
+pub(crate) fn reproposal_routing(input: &inputs::ReproposalRouting) -> bool {
+    let eligible =
+        matches!(
+            verify_proposal(
+                &input.payload,
+                &input.parent,
+                input.active_config,
+                input.selected_tag
+            ),
+            Ok(true)
+        ) && is_valid_reproposal_at_verify(input.block_height, input.last_in_verify_epoch);
+    let inferred = is_inferred_reproposal_at_certify(
+        input.block_height,
+        input.last_in_embedded_epoch,
+        input.embedded_epoch,
+        input.embedded_view,
+        input.certify_epoch,
+        input.certify_view,
+    );
+    eligible
+        == (input.payload.eq(&input.parent)
+            && input.payload.config == input.active_config
+            && matches!(input.last_in_verify_epoch, Some(height) if height == input.block_height))
+        && inferred
+            == (input.embedded_epoch == input.certify_epoch
+                && input.embedded_view < input.certify_view
+                && matches!(input.last_in_embedded_epoch, Some(height) if height == input.block_height))
 }

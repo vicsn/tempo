@@ -3,7 +3,7 @@ name = "tempo-verification-notarization"
 version = "0.0.0"
 edition = "2024"
 publish = false
-
+build = "../../crates/consensus/src/consensus/coded/formal/check_commonware.rs"
 
 [workspace]
 

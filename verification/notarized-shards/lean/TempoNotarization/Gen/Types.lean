@@ -22,7 +22,7 @@ set_option maxRecDepth 2048
 namespace tempo_verification_notarization
 
 /-- [tempo_verification_notarization::formal::environment::model::Counts]
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 7:0-13:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 11:0-17:1 -/
 structure formal.environment.model.Counts where
   participants : Std.Usize
   signers : Std.Usize
@@ -36,12 +36,19 @@ structure formal.environment.model.Counts where
 structure formal.claims.inputs.FreshNotarizationHasAssignedShardEvidence where
   counts : formal.environment.model.Counts
 
+/-- [tempo_verification_notarization::formal::environment::model::ShardCheck]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 39:0-43:1 -/
+structure formal.environment.model.ShardCheck where
+  commitment : Std.U64
+  index : Std.Usize
+  passed : Bool
+
 /-- [tempo_verification_notarization::formal::environment::model::Member]
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 35:0-40:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 49:0-55:1 -/
 structure formal.environment.model.Member where
   voted_for : Option Std.U64
   byzantine : Bool
-  checked : Option (Std.U64 × Std.Usize)
+  received : Option formal.environment.model.ShardCheck
   encoded : Option Std.U64
 
 /-- [tempo_verification_notarization::formal::claims::inputs::AssignedShardMatchesVote]
@@ -68,7 +75,7 @@ structure formal.claims.inputs.AuthenticatedRosterHasShards where
   commitment : Std.U64
 
 /-- [tempo_verification_notarization::formal::environment::model::Evidence]
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 42:0-48:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 57:0-63:1 -/
 @[discriminant isize]
 inductive formal.environment.model.Evidence where
 | Absent : formal.environment.model.Evidence
@@ -76,5 +83,10 @@ inductive formal.environment.model.Evidence where
 | Byzantine : formal.environment.model.Evidence
 | Checked : formal.environment.model.Evidence
 | Encoded : formal.environment.model.Evidence
+
+/-- [tempo_verification_notarization::formal::environment::commonware::CommonState]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/commonware.rs', lines 11:0-13:1 -/
+structure formal.environment.commonware.CommonState where
+  assigned_shard_verified : Bool
 
 end tempo_verification_notarization

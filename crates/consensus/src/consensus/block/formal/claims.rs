@@ -8,7 +8,10 @@ use terms::{execution_collision, wire_collision};
 
 use super::{
     super::recovery::retain_wire,
-    environment::model::{Identity, accepts_whole},
+    environment::{
+        commonware::{Annotation, Commitment},
+        model::{Identity, accepts_whole},
+    },
 };
 
 /// **Delivered execution identity.** (Safety.) Two accepted whole blocks under the same
@@ -23,11 +26,19 @@ pub(crate) fn delivered_execution_agrees<T: Identity>(
         ref b,
         digest,
         root,
-        a_checked,
-        b_checked,
+        context,
+        config,
+        a_annotation,
+        b_annotation,
     } = *input;
-    if !accepts_whole(identity, a, digest, root, a_checked)
-        || !accepts_whole(identity, b, digest, root, b_checked)
+    let commitment = Commitment {
+        block: digest,
+        root,
+        context,
+        config,
+    };
+    if !accepts_whole(identity, a, commitment, a_annotation)
+        || !accepts_whole(identity, b, commitment, b_annotation)
     {
         return true;
     }
@@ -46,9 +57,17 @@ pub(crate) fn checked_wire_agrees<T: Identity>(
         ref b,
         digest,
         root,
+        context,
+        config,
     } = *input;
-    if !accepts_whole(identity, a, digest, root, true)
-        || !accepts_whole(identity, b, digest, root, true)
+    let commitment = Commitment {
+        block: digest,
+        root,
+        context,
+        config,
+    };
+    if !accepts_whole(identity, a, commitment, Annotation::Untrusted {})
+        || !accepts_whole(identity, b, commitment, Annotation::Untrusted {})
     {
         return true;
     }

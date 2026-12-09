@@ -1,6 +1,12 @@
 use super::{
     claims::{self, inputs},
-    environment::model::{Commitment, Context, ContextHash, Quorum, Reconstruction},
+    environment::{
+        commonware::{
+            is_inferred_reproposal_at_certify, is_valid_reproposal_at_verify, verify_proposal,
+        },
+        harness::application_accepts,
+        model::{Commitment, Context, ContextHash, Quorum, Reconstruction},
+    },
 };
 
 struct ContextTag;
@@ -21,14 +27,25 @@ fn fallback_checks_the_selected_parent_or_reports_a_collision() {
     };
     let parent = || Context {
         slot: 7,
+        epoch: 0,
         parent: (13, commitment()),
     };
     let mut input = inputs::FreshFinalityBindsParent {
-        advertised: commitment(),
+        advertised: Commitment {
+            block: 17,
+            ..commitment()
+        },
+        active_config: 11,
         candidate: Reconstruction {
-            commitment: commitment(),
+            commitment: Commitment {
+                block: 17,
+                ..commitment()
+            },
             context: parent(),
             execution_parent: 3,
+            height: 3,
+            parent_height: 2,
+            mapped_epoch: Some(0),
             fetched_parent: commitment(),
         },
         selected: parent(),
@@ -39,8 +56,29 @@ fn fallback_checks_the_selected_parent_or_reports_a_collision() {
             fault_bound: 1,
         },
     };
+    assert!(matches!(
+        verify_proposal(
+            &input.advertised,
+            &input.selected.parent.1,
+            input.active_config,
+            7
+        ),
+        Ok(false),
+    ));
+    assert!(application_accepts(
+        &input.candidate,
+        &input.selected,
+        &input.advertised,
+        7
+    ));
     assert!(claims::fresh_finality_binds_parent(&ContextTag, &input));
     input.selected.parent.0 += 1;
+    assert!(!application_accepts(
+        &input.candidate,
+        &input.selected,
+        &input.advertised,
+        7
+    ));
     assert!(claims::fresh_finality_binds_parent(&ContextTag, &input));
 }
 
@@ -77,4 +115,21 @@ fn parent_checks_bind_every_commitment_field() {
             finalize_byzantine: 0,
         }
     ));
+}
+
+#[test]
+fn reproposal_ignores_the_fresh_tag_and_requires_the_boundary() {
+    let parent = Commitment {
+        block: 3,
+        root: 5,
+        context: 7,
+        config: 11,
+    };
+    assert!(matches!(verify_proposal(&parent, &parent, 11, 0), Ok(true)));
+    assert!(verify_proposal(&parent, &parent, 12, 0).is_err());
+    assert!(!is_valid_reproposal_at_verify(4, Some(5)));
+    assert!(is_valid_reproposal_at_verify(5, Some(5)));
+    assert!(is_inferred_reproposal_at_certify(5, Some(5), 0, 7, 0, 8));
+    assert!(!is_inferred_reproposal_at_certify(5, Some(5), 0, 7, 1, 8));
+    assert!(!is_inferred_reproposal_at_certify(5, Some(5), 0, 7, 0, 7));
 }

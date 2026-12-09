@@ -23,7 +23,7 @@ set_option maxRecDepth 2048
 namespace tempo_parent_binding
 
 /-- [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Commitment> for tempo_parent_binding::formal::environment::model::Commitment}::eq]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 46:4-51:5
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 48:4-53:5
     Visibility: public -/
 def formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
   (self : formal.environment.model.Commitment)
@@ -85,7 +85,7 @@ def parent_binding.execution_parent_matches
   corecmpPartialEqInst.eq execution_parent committed_block
 
 /-- [tempo_parent_binding::formal::claims::decoded_parent_digest_matches]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 14:0-21:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 20:0-27:1 -/
 def formal.claims.decoded_parent_digest_matches
   (input : formal.claims.inputs.DecodedParentDigestMatches) : RustM Bool := do
   let b ←
@@ -118,7 +118,7 @@ def parent_binding.parent_matches
   else ok false
 
 /-- Trait implementation: [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Commitment> for tempo_parent_binding::formal::environment::model::Commitment}]
-    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 45:0-52:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 47:0-54:1 -/
 @[reducible]
 def formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment :
   core.cmp.PartialEq formal.environment.model.Commitment
@@ -127,7 +127,7 @@ def formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment :
 }
 
 /-- [tempo_parent_binding::formal::claims::accepted_parent_is_selected]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 26:0-39:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 32:0-45:1 -/
 def formal.claims.accepted_parent_is_selected
   (input : formal.claims.inputs.AcceptedParentIsSelected) : RustM Bool := do
   let (i, c) := input.embedded
@@ -157,7 +157,7 @@ def formal.claims.accepted_parent_is_selected
   else ok true
 
 /-- [tempo_parent_binding::formal::claims::quorums_include_honest_votes]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 44:0-58:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 50:0-64:1 -/
 def formal.claims.quorums_include_honest_votes
   (input : formal.claims.inputs.QuorumsIncludeHonestVotes) : RustM Bool := do
   if input.quorum.notarize <= input.quorum.fault_bound
@@ -176,28 +176,192 @@ def formal.claims.quorums_include_honest_votes
           then ok (input.finalize_byzantine < input.quorum.finalize)
           else ok false
 
-/-- [tempo_parent_binding::formal::environment::harness::application_accepts]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/environment/harness.rs', lines 5:0-16:1 -/
-def formal.environment.harness.application_accepts
-  (candidate : formal.environment.model.Reconstruction)
-  (parent : (Std.U64 × formal.environment.model.Commitment)) :
+/-- [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Context> for tempo_parent_binding::formal::environment::model::Context}::eq]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 77:4-82:5
+    Visibility: public -/
+def formal.environment.model.Context.Insts.CoreCmpPartialEqContext.eq
+  (self : formal.environment.model.Context)
+  (other : formal.environment.model.Context) :
   RustM Bool
   := do
-  let (_, c) := parent
+  if self.slot = other.slot
+  then
+    if self.epoch = other.epoch
+    then
+      let (i, c) := self.parent
+      let (i1, c1) := other.parent
+      if i = i1
+      then
+        formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
+          c c1
+      else ok false
+    else ok false
+  else ok false
+
+/-- [tempo_parent_binding::formal::environment::model::{tempo_parent_binding::formal::environment::model::Commitment}::context]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 61:4-63:5 -/
+def formal.environment.model.Commitment.impl.context
+  (self : formal.environment.model.Commitment) : RustM Std.U64 := do
+  ok self.context
+
+/-- [tempo_parent_binding::formal::environment::commonware::decisions::validate_block]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/commonware/decisions.rs', lines 39:0-74:1 -/
+def formal.environment.commonware.decisions.validate_block
+  (block_commitment : formal.environment.model.Commitment)
+  (fetched_parent : formal.environment.model.Commitment)
+  (context : formal.environment.model.Context)
+  (commitment : formal.environment.model.Commitment)
+  (parent_commitment : formal.environment.model.Commitment)
+  (execution_parent : Std.U64) (parent_height : Std.U64)
+  (child_height : Std.U64) (mapped_epoch : Option Std.U64)
+  (block_context : formal.environment.model.Context)
+  (block_context_hash : Std.U64) :
+  RustM (core.result.Result Unit formal.environment.commonware.BlockError)
+  := do
   let b ←
     formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
-      candidate.fetched_parent c
+      block_commitment commitment
+  if b
+  then
+    let b1 ←
+      formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
+        fetched_parent parent_commitment
+    if b1
+    then
+      let (context1, b2) ←
+        match mapped_epoch with
+        | none => ok (context, false)
+        | some epoch =>
+          do
+          let b3 ← if epoch = context.epoch
+                     then ok true
+                     else ok false
+          ok (context, b3)
+      if b2
+      then
+        if execution_parent != fetched_parent.block
+        then
+          ok (core.result.Result.Err
+            formal.environment.commonware.BlockError.ParentDigest)
+        else
+          let o ← lift (U64.checked_sub child_height 1#u64)
+          let b3 ←
+            match o with
+            | none => ok false
+            | some previous =>
+              if previous = parent_height
+              then ok true
+              else ok false
+          if b3
+          then
+            let i ←
+              formal.environment.model.Commitment.impl.context commitment
+            if i != block_context_hash
+            then
+              ok (core.result.Result.Err
+                formal.environment.commonware.BlockError.ContextDigest)
+            else
+              let b4 ←
+                formal.environment.model.Context.Insts.CoreCmpPartialEqContext.eq
+                  block_context context1
+              if b4
+              then ok (core.result.Result.Ok ())
+              else
+                ok (core.result.Result.Err
+                  formal.environment.commonware.BlockError.Context)
+          else
+            ok (core.result.Result.Err
+              formal.environment.commonware.BlockError.Height)
+      else
+        ok (core.result.Result.Err
+          formal.environment.commonware.BlockError.Epoch)
+    else
+      ok (core.result.Result.Err
+        formal.environment.commonware.BlockError.ParentCommitment)
+  else
+    ok (core.result.Result.Err
+      formal.environment.commonware.BlockError.Commitment)
+
+/-- [tempo_parent_binding::formal::environment::harness::application_accepts]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/harness.rs', lines 5:0-32:1 -/
+def formal.environment.harness.application_accepts
+  (candidate : formal.environment.model.Reconstruction)
+  (context : formal.environment.model.Context)
+  (advertised : formal.environment.model.Commitment) (embedded_tag : Std.U64) :
+  RustM Bool
+  := do
+  let (_, c) := context.parent
+  let r ←
+    formal.environment.commonware.decisions.validate_block candidate.commitment
+      candidate.fetched_parent context advertised c candidate.execution_parent
+      candidate.parent_height candidate.height candidate.mapped_epoch
+      candidate.context embedded_tag
+  let b ←
+    match r with
+    | core.result.Result.Ok _ => ok true
+    | core.result.Result.Err _ => ok false
   if b
   then
     let (_, c1) := candidate.context.parent
     parent_binding.parent_matches core.cmp.PartialEqU64
       formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment
-      core.cmp.PartialEqU64 candidate.context.parent parent
+      core.cmp.PartialEqU64 candidate.context.parent context.parent
       candidate.execution_parent c1.block
   else ok false
 
+/-- [tempo_parent_binding::formal::environment::model::{tempo_parent_binding::formal::environment::model::Commitment}::config]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 57:4-59:5 -/
+def formal.environment.model.Commitment.impl.config
+  (self : formal.environment.model.Commitment) : RustM Std.U64 := do
+  ok self.config
+
+/-- [tempo_parent_binding::formal::environment::commonware::decisions::validate_proposal]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/commonware/decisions.rs', lines 5:0-19:1 -/
+def formal.environment.commonware.decisions.validate_proposal
+  (payload : formal.environment.model.Commitment) (expected_config : Std.U64)
+  (context : Option Std.U64) :
+  RustM (core.result.Result Unit formal.environment.commonware.ProposalError)
+  := do
+  let i ← formal.environment.model.Commitment.impl.config payload
+  if i != expected_config
+  then
+    ok (core.result.Result.Err
+      formal.environment.commonware.ProposalError.CodingConfig)
+  else
+    match context with
+    | none => ok (core.result.Result.Ok ())
+    | some context1 =>
+      let i1 ← formal.environment.model.Commitment.impl.context payload
+      if i1 != context1
+      then
+        ok (core.result.Result.Err
+          formal.environment.commonware.ProposalError.ContextDigest)
+      else ok (core.result.Result.Ok ())
+
+/-- [tempo_parent_binding::formal::environment::commonware::decisions::verify_proposal]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/commonware/decisions.rs', lines 21:0-37:1 -/
+def formal.environment.commonware.decisions.verify_proposal
+  (payload : formal.environment.model.Commitment)
+  (parent : formal.environment.model.Commitment) (coding_config : Std.U64)
+  (context_tag : Std.U64) :
+  RustM (core.result.Result Bool formal.environment.commonware.ProposalError)
+  := do
+  let is_reproposal ←
+    formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
+      payload parent
+  let proposal_context ←
+    if is_reproposal
+    then ok none
+    else ok (some context_tag)
+  let r ←
+    formal.environment.commonware.decisions.validate_proposal payload
+      coding_config proposal_context
+  match r with
+  | core.result.Result.Ok _ => ok (core.result.Result.Ok is_reproposal)
+  | core.result.Result.Err err => ok (core.result.Result.Err err)
+
 /-- [tempo_parent_binding::formal::claims::fresh_finality_binds_parent]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 66:0-100:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 72:0-107:1 -/
 def formal.claims.fresh_finality_binds_parent
   {THash : Type _} (environmentmodelContextHashInst :
   formal.environment.model.ContextHash THash) (hash : THash)
@@ -214,49 +378,151 @@ def formal.claims.fresh_finality_binds_parent
         environmentmodelContextHashInst.hash hash input.selected
       let embedded_tag ←
         environmentmodelContextHashInst.hash hash input.candidate.context
-      if selected_tag != input.advertised.context
-      then ok true
-      else
-        let b ←
-          formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
-            input.candidate.commitment input.advertised
-        if b
+      let (_, c) := input.selected.parent
+      let r ←
+        formal.environment.commonware.decisions.verify_proposal
+          input.advertised c input.active_config selected_tag
+      let b ←
+        match r with
+        | core.result.Result.Ok b1 => if b1
+                                      then ok false
+                                      else ok true
+        | core.result.Result.Err _ => ok false
+      if b
+      then
+        let local_accepted ←
+          formal.environment.harness.application_accepts input.candidate
+            input.selected input.advertised embedded_tag
+        let embedded_accepted ←
+          formal.environment.harness.application_accepts input.candidate
+            input.candidate.context input.advertised embedded_tag
+        if input.uses_embedded_context
         then
-          if embedded_tag != input.candidate.commitment.context
-          then ok true
-          else
-            let local_accepted ←
-              formal.environment.harness.application_accepts input.candidate
-                input.selected.parent
-            let embedded_accepted ←
-              formal.environment.harness.application_accepts input.candidate
-                input.candidate.context.parent
+          if embedded_accepted
+          then
             if input.uses_embedded_context
             then
-              if embedded_accepted
-              then
-                if input.uses_embedded_context
-                then
-                  formal.claims.terms.binds_or_collides input.candidate
-                    input.selected embedded_tag selected_tag
-                else
-                  if local_accepted
-                  then
-                    formal.claims.terms.binds_or_collides input.candidate
-                      input.selected embedded_tag selected_tag
-                  else ok true
-              else ok true
+              formal.claims.terms.binds_or_collides input.candidate
+                input.selected embedded_tag selected_tag
             else
-              if input.uses_embedded_context
+              if local_accepted
               then
                 formal.claims.terms.binds_or_collides input.candidate
                   input.selected embedded_tag selected_tag
-              else
-                if local_accepted
-                then
-                  formal.claims.terms.binds_or_collides input.candidate
-                    input.selected embedded_tag selected_tag
-                else ok true
-        else ok true
+              else ok true
+          else ok true
+        else
+          if input.uses_embedded_context
+          then
+            formal.claims.terms.binds_or_collides input.candidate
+              input.selected embedded_tag selected_tag
+          else
+            if local_accepted
+            then
+              formal.claims.terms.binds_or_collides input.candidate
+                input.selected embedded_tag selected_tag
+            else ok true
+      else ok true
+
+/-- [tempo_parent_binding::formal::environment::commonware::decisions::is_at_epoch_boundary]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/commonware/decisions.rs', lines 76:0-78:1 -/
+def formal.environment.commonware.decisions.is_at_epoch_boundary
+  (block_height : Std.U64) (last : Option Std.U64) : RustM Bool := do
+  match last with
+  | none => ok false
+  | some last1 => if last1 = block_height
+                  then ok true
+                  else ok false
+
+/-- [tempo_parent_binding::formal::environment::commonware::decisions::is_inferred_reproposal_at_certify]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/commonware/decisions.rs', lines 87:0-98:1 -/
+def formal.environment.commonware.decisions.is_inferred_reproposal_at_certify
+  (block_height : Std.U64) (last_in_embedded_epoch : Option Std.U64)
+  (embedded_epoch : Std.U64) (embedded_view : Std.U64)
+  (certify_epoch : Std.U64) (certify_view : Std.U64) :
+  RustM Bool
+  := do
+  let b ←
+    formal.environment.commonware.decisions.is_at_epoch_boundary block_height
+      last_in_embedded_epoch
+  if b
+  then
+    if certify_view > embedded_view
+    then ok (certify_epoch = embedded_epoch)
+    else ok false
+  else ok false
+
+/-- [tempo_parent_binding::formal::environment::commonware::decisions::is_valid_reproposal_at_verify]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/commonware/decisions.rs', lines 80:0-85:1 -/
+def formal.environment.commonware.decisions.is_valid_reproposal_at_verify
+  (block_height : Std.U64) (last : Option Std.U64) : RustM Bool := do
+  formal.environment.commonware.decisions.is_at_epoch_boundary block_height
+    last
+
+/-- [tempo_parent_binding::formal::claims::reproposal_routing]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 113:0-140:1 -/
+def formal.claims.reproposal_routing
+  (input : formal.claims.inputs.ReproposalRouting) : RustM Bool := do
+  let r ←
+    formal.environment.commonware.decisions.verify_proposal input.payload
+      input.parent input.active_config input.selected_tag
+  let b ←
+    match r with
+    | core.result.Result.Ok b1 => if b1
+                                  then ok true
+                                  else ok false
+    | core.result.Result.Err _ => ok false
+  let eligible ←
+    if b
+    then
+      formal.environment.commonware.decisions.is_valid_reproposal_at_verify
+        input.block_height input.last_in_verify_epoch
+    else ok false
+  let inferred ←
+    formal.environment.commonware.decisions.is_inferred_reproposal_at_certify
+      input.block_height input.last_in_embedded_epoch input.embedded_epoch
+      input.embedded_view input.certify_epoch input.certify_view
+  let b1 ←
+    formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
+      input.payload input.parent
+  let b2 ←
+    if b1
+    then
+      if input.payload.config = input.active_config
+      then
+        match input.last_in_verify_epoch with
+        | none => ok false
+        | some height =>
+          if height = input.block_height
+          then ok true
+          else ok false
+      else ok false
+    else ok false
+  if eligible = b2
+  then
+    let b3 ←
+      if input.embedded_epoch = input.certify_epoch
+      then
+        if input.embedded_view < input.certify_view
+        then
+          match input.last_in_embedded_epoch with
+          | none => ok false
+          | some height =>
+            if height = input.block_height
+            then ok true
+            else ok false
+        else ok false
+      else ok false
+    ok (inferred = b3)
+  else ok false
+
+/-- Trait implementation: [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Context> for tempo_parent_binding::formal::environment::model::Context}]
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 76:0-83:1 -/
+@[reducible]
+def formal.environment.model.Context.Insts.CoreCmpPartialEqContext :
+  core.cmp.PartialEq formal.environment.model.Context
+  formal.environment.model.Context := {
+  eq := formal.environment.model.Context.Insts.CoreCmpPartialEqContext.eq
+}
 
 end tempo_parent_binding

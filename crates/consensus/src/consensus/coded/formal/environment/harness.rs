@@ -1,16 +1,32 @@
 use super::super::super::parent_binding::parent_matches;
-use super::model;
+use super::{commonware::validate_block, model};
 
-/// Commonware checks the exact fetched parent before passing the candidate to the application.
+/// Both Commonware certification paths validate before invoking the application.
 pub(crate) fn application_accepts(
     candidate: &model::Reconstruction,
-    parent: &model::Parent,
+    context: &model::Context,
+    advertised: &model::Commitment,
+    embedded_tag: u64,
 ) -> bool {
-    candidate.fetched_parent.eq(&parent.1)
-        && parent_matches(
-            &candidate.context.parent,
-            parent,
-            &candidate.execution_parent,
-            &candidate.context.parent.1.block,
-        )
+    matches!(
+        validate_block(
+            &candidate.commitment,
+            &candidate.fetched_parent,
+            context,
+            advertised,
+            &context.parent.1,
+            candidate.execution_parent,
+            candidate.parent_height,
+            candidate.height,
+            candidate.mapped_epoch,
+            &candidate.context,
+            embedded_tag,
+        ),
+        Ok(())
+    ) && parent_matches(
+        &candidate.context.parent,
+        &context.parent,
+        &candidate.execution_parent,
+        &candidate.context.parent.1.block,
+    )
 }

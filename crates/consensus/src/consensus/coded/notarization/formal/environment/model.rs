@@ -1,4 +1,8 @@
 use super::super::super::supports_committee;
+use super::commonware::{
+    fresh_verification, is_assigned_shard, is_assigned_shard_ready, mark_dispersed,
+    verify_assigned_shard,
+};
 
 /// Inputs to the fresh-notarization count. Signers and their assigned committee
 /// indices correspond one-to-one. Each counted signature is for the same proposal.
@@ -28,6 +32,16 @@ pub(crate) fn admissible(counts: &Counts) -> bool {
     counts.peer_shard_checks <= n - local && counts.peer_shard_checks + local >= honest
 }
 
+/// The result of checking the received bytes against this exact commitment's
+/// coding configuration, root and the received index.
+#[derive(Clone, Copy)]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub(crate) struct ShardCheck {
+    pub(crate) commitment: u64,
+    pub(crate) index: usize,
+    pub(crate) passed: bool,
+}
+
 /// Certificate attribution supplies one independent slot per roster member.
 /// The index in the authenticated committee is the assigned shard index.
 #[derive(Clone, Copy)]
@@ -35,7 +49,8 @@ pub(crate) fn admissible(counts: &Counts) -> bool {
 pub(crate) struct Member {
     pub(crate) voted_for: Option<u64>,
     pub(crate) byzantine: bool,
-    pub(crate) checked: Option<(u64, usize)>,
+    pub(crate) received: Option<ShardCheck>,
+    /// A local proposal with a record installed after successful dispersal.
     pub(crate) encoded: Option<u64>,
 }
 
@@ -60,13 +75,34 @@ pub(crate) fn evidence(
     if member.byzantine {
         return Evidence::Byzantine;
     }
-    if matches!(member.checked, Some((root, slot)) if root == commitment && slot == index) {
+    let assigned = match member.received {
+        Some(shard)
+            if shard.commitment == commitment && is_assigned_shard(Some(index), shard.index) =>
+        {
+            let result = if shard.passed { Ok(()) } else { Err(()) };
+            Some(verify_assigned_shard(result))
+        }
+        _ => None,
+    };
+    let record = if index == proposer && matches!(member.encoded, Some(root) if root == commitment)
+    {
+        Some(false)
+    } else {
+        None
+    };
+    let proposed = matches!(mark_dispersed(record), Some(true));
+    let subscriber_result = if is_assigned_shard_ready(proposed, assigned) {
+        Ok(())
+    } else {
+        Err(())
+    };
+    if !matches!(fresh_verification(Some(()), subscriber_result), Some(true)) {
+        return Evidence::Invalid;
+    }
+    if matches!(assigned, Some(true)) {
         return Evidence::Checked;
     }
-    if index == proposer && matches!(member.encoded, Some(root) if root == commitment) {
-        return Evidence::Encoded;
-    }
-    Evidence::Invalid
+    Evidence::Encoded
 }
 
 /// Aggregate observed votes in committee order. Each slot contributes once.

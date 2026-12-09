@@ -1,6 +1,9 @@
 # Assigned shards at a fresh coded notarization, proved in Lean
 
-The [committee-size gate](../../crates/consensus/src/consensus/coded/notarization.rs) is shared by epoch startup and transport sizing. The claims run this gate with a model of attributed fresh votes. See the [verification guide](../README.md) for the method.
+The [committee-size gate](../../crates/consensus/src/consensus/coded/notarization.rs) is shared by epoch startup and transport sizing. The claims run this gate with independently attributed fresh votes. They use
+[source projections](../commonware-marshal/README.md) of the locked Commonware
+release's shard classifier, assigned-check promotion, local dispersal record and
+fresh signer verdict. See the [verification guide](../README.md) for the method.
 
 ## What an auditor reads
 
@@ -22,7 +25,12 @@ The [committee-size gate](../../crates/consensus/src/consensus/coded/notarizatio
 
 ## Environment assumptions
 
-For committee size `n`, `f = floor((n-1)/3)`. A fresh notarization needs at least `n-f` distinct authenticated signers and the decoding threshold is `f+1`. The model attributes each vote independently by roster position and commitment. Commonware's `Marshaled::verify` requires the active coding configuration and fresh context before the assigned-shard subscription can succeed. The shard engine checks the full commitment, shard root, configuration and assigned index. The leader may obtain evidence from its own encoded proposal. A replayed vote inherits the evidence of its signing event. The Lean theorem `notarized_indices` proves the distinct-index conclusion for a successful scan at quorum with a bounded Byzantine count.
+For committee size `n`, `f = floor((n-1)/3)`. A fresh notarization needs at least `n-f` distinct authenticated signers and the decoding threshold is `f+1`. The model attributes each vote independently by roster position and commitment. Commonware's `Marshaled::verify` requires the active coding configuration and fresh context before the assigned-shard subscription can succeed. The shard engine classifies by assigned index and uses the root and configuration
+from the exact commitment. The environment supplies the outcome of the check on
+the received bytes and the record installed by successful local dispersal. The
+projection executes the two readiness routes and the fresh signer's forwarding
+decision. A locally built proposal can provide shard evidence at its own roster
+index. A replayed vote inherits the evidence of its signing event. The Lean theorem `notarized_indices` proves the distinct-index conclusion for a successful scan at quorum with a bounded Byzantine count.
 
 ## What is not proved
 
@@ -30,7 +38,7 @@ For committee size `n`, `f = floor((n-1)/3)`. A fresh notarization needs at leas
 | --- | --- |
 | Certificate provenance and assignment of signers to slots | The threshold certificate does not expose its constituent indices. Attribution assumes threshold unforgeability, key custody and the per-vote evidence contract. |
 | Boundary re-proposals and encoder correctness | Boundary re-proposals skip the fresh shard wait. The local leader evidence relies on the encoder. |
-| Retention, delivery, decoding, execution acceptance, replay and durable storage | The model counts evidence from the original signing event. |
+| Retention, delivery, decoding, execution acceptance, replay and durable storage | The model counts evidence from the original signing event. The projection assumes subscription routing, readiness notification and replay attribution. |
 
 ## Running it
 

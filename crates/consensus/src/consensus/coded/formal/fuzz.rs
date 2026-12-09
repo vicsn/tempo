@@ -9,6 +9,7 @@ pub enum Claim {
     AcceptedParentIsSelected(inputs::AcceptedParentIsSelected),
     QuorumsIncludeHonestVotes(inputs::QuorumsIncludeHonestVotes),
     FreshFinalityBindsParent(inputs::FreshFinalityBindsParent),
+    ReproposalRouting(inputs::ReproposalRouting),
 }
 
 impl Claim {
@@ -20,6 +21,7 @@ impl Claim {
             Self::QuorumsIncludeHonestVotes(input) => claims::quorums_include_honest_votes(input),
             Self::FreshFinalityBindsParent(input) =>
                 claims::fresh_finality_binds_parent(&Environment, input),
+            Self::ReproposalRouting(input) => claims::reproposal_routing(input),
         });
     }
 }

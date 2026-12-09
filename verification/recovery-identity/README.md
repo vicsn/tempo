@@ -1,6 +1,6 @@
 # Coded recovery identity, proved in Lean
 
-`Block::read_cfg` in [`block.rs`](../../crates/consensus/src/consensus/block.rs) calls [`retain_wire`](../../crates/consensus/src/consensus/block/recovery.rs) with the framed bytes and remaining input count. The whole-block model represents the digest and root checks in Commonware's `CodedBlock::from_decoded`. See the [verification guide](../README.md) for the method.
+`Block::read_cfg` in [`block.rs`](../../crates/consensus/src/consensus/block.rs) calls [`retain_wire`](../../crates/consensus/src/consensus/block/recovery.rs) with the framed bytes and remaining input count. Whole-block admission uses [source projections](../commonware-marshal/README.md) of the locked Commonware release's `Actor::handle_deliver` trust selection and `CodedBlock::from_decoded`. See the [verification guide](../README.md) for the method.
 
 ## What an auditor reads
 
@@ -22,14 +22,14 @@
 
 ## Environment assumptions
 
-The model receives exact decoded execution and wire identities under one commitment and coding configuration. The certified root path reuses the root, whereas the independently checked path recomputes it. The native Tempo regression `recovery_preserves_execution_identity` exercises both paths through Commonware's `Coding::decode_block` using bare and string-wrapped spellings of a typed envelope.
+Each response carries independently decoded execution identity, wire identity, context digest and configuration. Both admission branches check the execution digest, configuration and reconstructed commitment. A local certified or finalized subscriber permits root reuse. Otherwise Commonware recomputes the root under the selected configuration. Successful re-encoding is an input to the root operation. The native Tempo regression `recovery_preserves_execution_identity` exercises both paths through Commonware's `Coding::decode_block` using bare and string-wrapped spellings of a typed envelope.
 
 ## What is not proved
 
 | Gap | Why |
 | --- | --- |
 | Hash and coding-root binding | The identity operations are arbitrary. The two agreement claims permit an exhibited collision. |
-| RLP decoding, certificate authentication, async recovery, shard regeneration, erasure coding and delivery across restart | The model receives successful decode and the selected commitment, and checks only the whole-block identity branches and wire retention. |
+| RLP decoding, certificate authentication, async recovery, shard regeneration, erasure coding and delivery across restart | The claims receive successful decode, the selected commitment, and the result of the actor's subscriber lookup, represented by a witness or its absence. |
 
 ## Running it
 

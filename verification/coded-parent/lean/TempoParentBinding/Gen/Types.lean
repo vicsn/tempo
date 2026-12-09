@@ -29,7 +29,7 @@ structure formal.claims.inputs.DecodedParentDigestMatches where
   committed_block : Std.U64
 
 /-- [tempo_parent_binding::formal::environment::model::Commitment]
-    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 38:0-43:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 40:0-45:1 -/
 structure formal.environment.model.Commitment where
   block : Std.U64
   root : Std.U64
@@ -45,7 +45,7 @@ structure formal.claims.inputs.AcceptedParentIsSelected where
   execution_parent : Std.U64
 
 /-- [tempo_parent_binding::formal::environment::model::Quorum]
-    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 80:0-84:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 105:0-109:1 -/
 structure formal.environment.model.Quorum where
   notarize : Std.U16
   finalize : Std.U16
@@ -60,32 +60,72 @@ structure formal.claims.inputs.QuorumsIncludeHonestVotes where
   finalize_byzantine : Std.U16
 
 /-- [tempo_parent_binding::formal::environment::model::Context]
-    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 58:0-61:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 70:0-74:1 -/
 structure formal.environment.model.Context where
   slot : Std.U64
+  epoch : Std.U64
   parent : (Std.U64 × formal.environment.model.Commitment)
 
 /-- [tempo_parent_binding::formal::environment::model::Reconstruction]
-    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 69:0-75:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 91:0-100:1 -/
 structure formal.environment.model.Reconstruction where
   commitment : formal.environment.model.Commitment
   context : formal.environment.model.Context
   execution_parent : Std.U64
+  height : Std.U64
+  parent_height : Std.U64
+  mapped_epoch : Option Std.U64
   fetched_parent : formal.environment.model.Commitment
 
 /-- [tempo_parent_binding::formal::claims::inputs::FreshFinalityBindsParent]
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims/inputs.rs', lines 26:0-32:1
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims/inputs.rs', lines 26:0-33:1
     Visibility: public -/
 structure formal.claims.inputs.FreshFinalityBindsParent where
   advertised : formal.environment.model.Commitment
+  active_config : Std.U64
   candidate : formal.environment.model.Reconstruction
   selected : formal.environment.model.Context
   uses_embedded_context : Bool
   quorum : formal.environment.model.Quorum
 
+/-- [tempo_parent_binding::formal::claims::inputs::ReproposalRouting]
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims/inputs.rs', lines 36:0-48:1
+    Visibility: public -/
+structure formal.claims.inputs.ReproposalRouting where
+  payload : formal.environment.model.Commitment
+  parent : formal.environment.model.Commitment
+  active_config : Std.U64
+  selected_tag : Std.U64
+  block_height : Std.U64
+  last_in_verify_epoch : Option Std.U64
+  last_in_embedded_epoch : Option Std.U64
+  embedded_epoch : Std.U64
+  embedded_view : Std.U64
+  certify_epoch : Std.U64
+  certify_view : Std.U64
+
 /-- Trait declaration: [tempo_parent_binding::formal::environment::model::ContextHash]
-    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 63:0-65:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 85:0-87:1 -/
 structure formal.environment.model.ContextHash (Self : Type _) where
   hash : Self → formal.environment.model.Context → RustM Std.U64
+
+/-- [tempo_parent_binding::formal::environment::commonware::BlockError]
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/commonware.rs', lines 18:0-26:1 -/
+@[discriminant isize]
+inductive formal.environment.commonware.BlockError where
+| Commitment : formal.environment.commonware.BlockError
+| ParentCommitment : formal.environment.commonware.BlockError
+| Epoch : formal.environment.commonware.BlockError
+| ParentDigest : formal.environment.commonware.BlockError
+| Height : formal.environment.commonware.BlockError
+| ContextDigest : formal.environment.commonware.BlockError
+| Context : formal.environment.commonware.BlockError
+
+/-- [tempo_parent_binding::formal::environment::commonware::ProposalError]
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/commonware.rs', lines 13:0-16:1 -/
+@[discriminant isize]
+inductive formal.environment.commonware.ProposalError where
+| CodingConfig : formal.environment.commonware.ProposalError
+| ContextDigest : formal.environment.commonware.ProposalError
 
 end tempo_parent_binding

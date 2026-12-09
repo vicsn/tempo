@@ -70,17 +70,52 @@ theorem fresh_notarization_has_assigned_shard_evidence_true :
   · simp [fresh_notarization_has_assigned_shard_evidence, environment.model.admissible,
       notarization.supports_committee, hlo]
 
+open environment.commonware.decisions
+
+open environment.model in
+private theorem evidence_spec (m : Member) (i p : Usize) (c : U64) :
+    evidence m i p c = ok (
+      if m.voted_for = some c then
+        if m.byzantine then .Byzantine
+        else if (match m.received with
+          | none => false
+          | some shard => decide (shard.commitment = c ∧ i = shard.index ∧ shard.passed = true))
+        then .Checked
+        else if i = p ∧ m.encoded = some c then .Encoded
+        else .Invalid
+      else .Absent) := by
+  obtain ⟨vote, faulty, received, encoded⟩ := m
+  cases vote with
+  | none => simp [evidence]
+  | some v =>
+    by_cases hVote : v = c
+    · subst v
+      cases faulty
+      · rcases received with _ | ⟨root, slot, passed⟩
+        · cases encoded <;> by_cases hp : i = p <;>
+            simp_all [evidence, is_assigned_shard_ready, mark_dispersed, mark_proposed,
+              fresh_verification, forward_shard_verification, UScalar.eq_equiv]
+          split_ifs <;> simp_all
+        · cases encoded <;> cases passed <;>
+            by_cases hRoot : root = c <;> by_cases hi : i = slot <;> by_cases hp : i = p <;>
+            simp_all [evidence, is_assigned_shard, verify_assigned_shard, is_assigned_shard_ready,
+              mark_dispersed, mark_proposed, fresh_verification, forward_shard_verification,
+              UScalar.eq_equiv] <;>
+            (split_ifs <;> simp_all)
+      · simp [evidence]
+    · simp_all [evidence, UScalar.eq_equiv]
+
 theorem assigned_shard_matches_vote_true : claim% assigned_shard_matches_vote := by
   rintro ⟨m, index, proposer, commitment⟩
-  obtain ⟨vote, faulty, checked, encoded⟩ := m
-  cases vote <;> cases faulty <;> rcases checked with _ | ⟨root, slot⟩ <;> cases encoded <;>
-    simp [assigned_shard_matches_vote, environment.model.evidence] <;> (repeat' split_ifs <;> simp_all)
+  obtain ⟨vote, faulty, received, encoded⟩ := m
+  cases vote <;> cases faulty <;> rcases received with _ | ⟨root, slot, passed⟩ <;>
+    cases encoded <;> simp [assigned_shard_matches_vote, evidence_spec] <;>
+    (repeat' (split_ifs <;> simp_all [eq_comm]))
 
 private theorem evidence_total (m : environment.model.Member) (i p : Usize) (c : U64) :
     ∃ e, environment.model.evidence m i p c = ok e := by
-  obtain ⟨v, f, k, d⟩ := m
-  cases v <;> cases f <;> rcases k with _ | ⟨root, slot⟩ <;> cases d <;>
-    simp [environment.model.evidence] <;> (repeat' split_ifs <;> simp_all)
+  rw [evidence_spec]
+  exact ⟨_, rfl⟩
 
 private theorem collect_total (ms : Slice environment.model.Member) (p : Usize) (c : U64)
     (n bad verified : Usize) (encoded : Bool) (i : Usize) :
@@ -202,9 +237,8 @@ private theorem encoded_origin (ms : Slice Member) (p : Usize) (c : U64)
     case Encoded =>
       by_cases eqn : i = p
       · subst i; exact Or.inr ⟨m, hm, he⟩
-      · obtain ⟨v, f, k, d⟩ := m
-        cases v <;> cases f <;> rcases k with _ | ⟨root, slot⟩ <;>
-          simp [evidence, eqn] at he <;> split_ifs at he <;> simp_all
+      · simp [proofs.evidence_spec, eqn] at he
+        split_ifs at he
     all_goals exact encoded_origin ms p c n _ _ encoded j out run retained
   next =>
     simp [lift] at run

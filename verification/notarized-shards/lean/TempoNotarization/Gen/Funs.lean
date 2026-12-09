@@ -31,7 +31,7 @@ def notarization.supports_committee
   else ok false
 
 /-- [tempo_verification_notarization::formal::environment::model::admissible]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 15:0-29:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 19:0-33:1 -/
 def formal.environment.model.admissible
   (counts : formal.environment.model.Counts) : RustM Bool := do
   let b ← notarization.supports_committee counts.participants
@@ -86,8 +86,75 @@ def formal.claims.fresh_notarization_has_assigned_shard_evidence
     else ok false
   else ok true
 
+/-- [tempo_verification_notarization::formal::environment::commonware::decisions::forward_shard_verification]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/commonware/decisions.rs', lines 36:0-44:1 -/
+def formal.environment.commonware.decisions.forward_shard_verification
+  (result : core.result.Result Unit Unit) : RustM (Option Bool) := do
+  match result with
+  | core.result.Result.Ok _ => ok (some true)
+  | core.result.Result.Err _ => ok none
+
+/-- [tempo_verification_notarization::formal::environment::commonware::decisions::fresh_verification]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/commonware/decisions.rs', lines 46:0-60:1 -/
+def formal.environment.commonware.decisions.fresh_verification
+  (local_signer : Option Unit) (result : core.result.Result Unit Unit) :
+  RustM (Option Bool)
+  := do
+  match local_signer with
+  | none => ok (some true)
+  | some _ =>
+    formal.environment.commonware.decisions.forward_shard_verification result
+
+/-- [tempo_verification_notarization::formal::environment::commonware::decisions::mark_proposed]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/commonware/decisions.rs', lines 25:0-27:1 -/
+def formal.environment.commonware.decisions.mark_proposed
+  (proposed : Bool) : RustM Bool := do
+  ok true
+
+/-- [tempo_verification_notarization::formal::environment::commonware::decisions::mark_dispersed]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/commonware/decisions.rs', lines 29:0-34:1 -/
+def formal.environment.commonware.decisions.mark_dispersed
+  (record : Option Bool) : RustM (Option Bool) := do
+  match record with
+  | none => ok none
+  | some record1 =>
+    let record2 ←
+      formal.environment.commonware.decisions.mark_proposed record1
+    ok (some record2)
+
+/-- [tempo_verification_notarization::formal::environment::commonware::decisions::is_assigned_shard_ready]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/commonware/decisions.rs', lines 21:0-23:1 -/
+def formal.environment.commonware.decisions.is_assigned_shard_ready
+  (proposed : Bool) (assigned_shard_verified : Option Bool) : RustM Bool := do
+  if proposed
+  then ok true
+  else
+    match assigned_shard_verified with
+    | none => ok false
+    | some b => if b
+                then ok true
+                else ok false
+
+/-- [tempo_verification_notarization::formal::environment::commonware::decisions::verify_assigned_shard]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/commonware/decisions.rs', lines 10:0-19:1 -/
+def formal.environment.commonware.decisions.verify_assigned_shard
+  (checked : core.result.Result Unit Unit) : RustM Bool := do
+  match checked with
+  | core.result.Result.Ok _ => ok true
+  | core.result.Result.Err _ => ok false
+
+/-- [tempo_verification_notarization::formal::environment::commonware::decisions::is_assigned_shard]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/commonware/decisions.rs', lines 5:0-8:1 -/
+def formal.environment.commonware.decisions.is_assigned_shard
+  (assigned_index : Option Std.Usize) (index : Std.Usize) : RustM Bool := do
+  match assigned_index with
+  | none => ok false
+  | some assigned => if assigned = index
+                     then ok true
+                     else ok false
+
 /-- [tempo_verification_notarization::formal::environment::model::evidence]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 51:0-70:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 66:0-106:1 -/
 def formal.environment.model.evidence
   (member : formal.environment.model.Member) (index : Std.Usize)
   (proposer : Std.Usize) (commitment : Std.U64) :
@@ -104,31 +171,77 @@ def formal.environment.model.evidence
     if member.byzantine
     then ok formal.environment.model.Evidence.Byzantine
     else
-      let b1 ←
-        match member.checked with
-        | none => ok false
-        | some p =>
-          let (root, slot) := p
-          if root = commitment
-          then if slot = index
-               then ok true
-               else ok false
-          else ok false
-      if b1
-      then ok formal.environment.model.Evidence.Checked
-      else
+      let assigned ←
+        match member.received with
+        | none => ok none
+        | some shard =>
+          if shard.commitment = commitment
+          then
+            do
+            let b1 ←
+              formal.environment.commonware.decisions.is_assigned_shard (some
+                index) shard.index
+            if b1
+            then
+              let result ←
+                if shard.passed
+                then ok (core.result.Result.Ok ())
+                else ok (core.result.Result.Err ())
+              let b2 ←
+                formal.environment.commonware.decisions.verify_assigned_shard
+                  result
+              ok (some b2)
+            else ok none
+          else ok none
+      let record ←
         if index = proposer
         then
-          let b2 ←
+          do
+          let b1 ←
             match member.encoded with
             | none => ok false
             | some root => if root = commitment
                            then ok true
                            else ok false
-          if b2
-          then ok formal.environment.model.Evidence.Encoded
-          else ok formal.environment.model.Evidence.Invalid
-        else ok formal.environment.model.Evidence.Invalid
+          if b1
+          then ok (some false)
+          else ok none
+        else ok none
+      let o ← formal.environment.commonware.decisions.mark_dispersed record
+      let proposed ←
+        match o with
+        | none => ok false
+        | some b1 => if b1
+                     then ok true
+                     else ok false
+      let b1 ←
+        formal.environment.commonware.decisions.is_assigned_shard_ready
+          proposed assigned
+      let subscriber_result ←
+        if b1
+        then ok (core.result.Result.Ok ())
+        else ok (core.result.Result.Err ())
+      let o1 ←
+        formal.environment.commonware.decisions.fresh_verification (some ())
+          subscriber_result
+      let b2 ←
+        match o1 with
+        | none => ok false
+        | some b3 => if b3
+                     then ok true
+                     else ok false
+      if b2
+      then
+        let b3 ←
+          match assigned with
+          | none => ok false
+          | some b4 => if b4
+                       then ok true
+                       else ok false
+        if b3
+        then ok formal.environment.model.Evidence.Checked
+        else ok formal.environment.model.Evidence.Encoded
+      else ok formal.environment.model.Evidence.Invalid
   else ok formal.environment.model.Evidence.Absent
 
 /-- [tempo_verification_notarization::formal::claims::assigned_shard_matches_vote]:
@@ -154,14 +267,16 @@ def formal.claims.assigned_shard_matches_vote
       if input.member.byzantine
       then ok false
       else
-        match input.member.checked with
+        match input.member.received with
         | none => ok false
-        | some p =>
-          let (root, slot) := p
-          if root = input.commitment
-          then if slot = input.index
-               then ok true
-               else ok false
+        | some shard =>
+          if shard.commitment = input.commitment
+          then
+            if shard.index = input.index
+            then if shard.passed
+                 then ok true
+                 else ok false
+            else ok false
           else ok false
     else ok false
   | formal.environment.model.Evidence.Encoded =>
@@ -216,7 +331,7 @@ def formal.claims.counted_quorum_has_shards
   else ok true
 
 /-- [tempo_verification_notarization::formal::environment::model::collect]: loop 0:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 86:4-106:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 122:4-142:1 -/
 @[rust_loop]
 def formal.environment.model.collect_loop
   (members : Slice formal.environment.model.Member) (proposer : Std.Usize)
@@ -264,7 +379,7 @@ def formal.environment.model.collect_loop
 partial_fixpoint
 
 /-- [tempo_verification_notarization::formal::environment::model::collect]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 74:0-106:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 110:0-142:1 -/
 def formal.environment.model.collect
   (members : Slice formal.environment.model.Member) (proposer : Std.Usize)
   (commitment : Std.U64) :
@@ -292,7 +407,7 @@ def formal.claims.authenticated_roster_has_shards
   | some c => formal.claims.counted_quorum_has_shards { c }
 
 /-- [tempo_verification_notarization::formal::environment::model::{impl core::clone::Clone for tempo_verification_notarization::formal::environment::model::Counts}::clone]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 5:9-5:14
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 9:9-9:14
     Visibility: public -/
 def formal.environment.model.Counts.Insts.CoreCloneClone.clone
   (self : formal.environment.model.Counts) :
@@ -301,7 +416,7 @@ def formal.environment.model.Counts.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [tempo_verification_notarization::formal::environment::model::{impl core::clone::Clone for tempo_verification_notarization::formal::environment::model::Counts}]
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 5:9-5:14 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 9:9-9:14 -/
 @[reducible]
 def formal.environment.model.Counts.Insts.CoreCloneClone : core.clone.Clone
   formal.environment.model.Counts := {
@@ -309,15 +424,40 @@ def formal.environment.model.Counts.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [tempo_verification_notarization::formal::environment::model::{impl core::marker::Copy for tempo_verification_notarization::formal::environment::model::Counts}]
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 5:16-5:20 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 9:16-9:20 -/
 @[reducible]
 def formal.environment.model.Counts.Insts.CoreMarkerCopy : core.marker.Copy
   formal.environment.model.Counts := {
   cloneInst := formal.environment.model.Counts.Insts.CoreCloneClone
 }
 
+/-- [tempo_verification_notarization::formal::environment::model::{impl core::clone::Clone for tempo_verification_notarization::formal::environment::model::ShardCheck}::clone]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 37:9-37:14
+    Visibility: public -/
+def formal.environment.model.ShardCheck.Insts.CoreCloneClone.clone
+  (self : formal.environment.model.ShardCheck) :
+  RustM formal.environment.model.ShardCheck
+  := do
+  ok self
+
+/-- Trait implementation: [tempo_verification_notarization::formal::environment::model::{impl core::clone::Clone for tempo_verification_notarization::formal::environment::model::ShardCheck}]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 37:9-37:14 -/
+@[reducible]
+def formal.environment.model.ShardCheck.Insts.CoreCloneClone : core.clone.Clone
+  formal.environment.model.ShardCheck := {
+  clone := formal.environment.model.ShardCheck.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [tempo_verification_notarization::formal::environment::model::{impl core::marker::Copy for tempo_verification_notarization::formal::environment::model::ShardCheck}]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 37:16-37:20 -/
+@[reducible]
+def formal.environment.model.ShardCheck.Insts.CoreMarkerCopy : core.marker.Copy
+  formal.environment.model.ShardCheck := {
+  cloneInst := formal.environment.model.ShardCheck.Insts.CoreCloneClone
+}
+
 /-- [tempo_verification_notarization::formal::environment::model::{impl core::clone::Clone for tempo_verification_notarization::formal::environment::model::Member}::clone]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 33:9-33:14
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 47:9-47:14
     Visibility: public -/
 def formal.environment.model.Member.Insts.CoreCloneClone.clone
   (self : formal.environment.model.Member) :
@@ -326,7 +466,7 @@ def formal.environment.model.Member.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [tempo_verification_notarization::formal::environment::model::{impl core::clone::Clone for tempo_verification_notarization::formal::environment::model::Member}]
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 33:9-33:14 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 47:9-47:14 -/
 @[reducible]
 def formal.environment.model.Member.Insts.CoreCloneClone : core.clone.Clone
   formal.environment.model.Member := {
@@ -334,7 +474,7 @@ def formal.environment.model.Member.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [tempo_verification_notarization::formal::environment::model::{impl core::marker::Copy for tempo_verification_notarization::formal::environment::model::Member}]
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 33:16-33:20 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 47:16-47:20 -/
 @[reducible]
 def formal.environment.model.Member.Insts.CoreMarkerCopy : core.marker.Copy
   formal.environment.model.Member := {

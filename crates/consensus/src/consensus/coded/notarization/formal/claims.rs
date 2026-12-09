@@ -34,7 +34,7 @@ pub(crate) fn assigned_shard_matches_vote(input: &inputs::AssignedShardMatchesVo
         Evidence::Checked => {
             matches!(member.voted_for, Some(vote) if vote == commitment)
                 && !member.byzantine
-                && matches!(member.checked, Some((root, slot)) if root == commitment && slot == index)
+                && matches!(member.received, Some(shard) if shard.commitment == commitment && shard.index == index && shard.passed)
         }
         Evidence::Encoded => {
             matches!(member.voted_for, Some(vote) if vote == commitment)
