@@ -1,10 +1,14 @@
-//! Executable claims about semantic and wire identity during coded recovery.
-
-#![cfg_attr(not(test), allow(dead_code))]
+//! Executable claims and their modeled environment.
 
 #[path = "formal/claims.rs"]
 mod claims;
-#[path = "formal/model.rs"]
-mod model;
-#[path = "recovery.rs"]
-mod recovery;
+#[path = "formal/environment.rs"]
+mod environment;
+
+#[cfg(feature = "arbitrary")]
+#[path = "formal/fuzz.rs"]
+pub mod fuzz;
+
+#[cfg(test)]
+#[path = "formal/tests.rs"]
+mod tests;

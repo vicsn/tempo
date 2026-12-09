@@ -21,38 +21,71 @@ set_option maxRecDepth 2048
 
 namespace tempo_parent_binding
 
-/-- [tempo_parent_binding::model::Commitment]
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 47:4-52:5 -/
-structure model.Commitment where
+/-- [tempo_parent_binding::formal::claims::inputs::DecodedParentDigestMatches]
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims/inputs.rs', lines 6:0-9:1
+    Visibility: public -/
+structure formal.claims.inputs.DecodedParentDigestMatches where
+  execution_parent : Std.U64
+  committed_block : Std.U64
+
+/-- [tempo_parent_binding::formal::environment::model::Commitment]
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 38:0-43:1 -/
+structure formal.environment.model.Commitment where
   block : Std.U64
   root : Std.U64
   context : Std.U64
   config : Std.U64
 
-/-- [tempo_parent_binding::model::Context]
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 57:4-60:5 -/
-structure model.Context where
-  slot : Std.U64
-  parent : (Std.U64 × model.Commitment)
-
-/-- Trait declaration: [tempo_parent_binding::model::ContextHash]
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 62:4-64:5 -/
-structure model.ContextHash (Self : Type _) where
-  hash : Self → model.Context → RustM Std.U64
-
-/-- [tempo_parent_binding::model::Reconstruction]
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 67:4-73:5 -/
-structure model.Reconstruction where
-  commitment : model.Commitment
-  context : model.Context
+/-- [tempo_parent_binding::formal::claims::inputs::AcceptedParentIsSelected]
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims/inputs.rs', lines 12:0-16:1
+    Visibility: public -/
+structure formal.claims.inputs.AcceptedParentIsSelected where
+  embedded : (Std.U64 × formal.environment.model.Commitment)
+  selected : (Std.U64 × formal.environment.model.Commitment)
   execution_parent : Std.U64
-  fetched_parent : model.Commitment
 
-/-- [tempo_parent_binding::model::Quorum]
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 77:4-81:5 -/
-structure model.Quorum where
+/-- [tempo_parent_binding::formal::environment::model::Quorum]
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 80:0-84:1 -/
+structure formal.environment.model.Quorum where
   notarize : Std.U16
   finalize : Std.U16
   fault_bound : Std.U16
+
+/-- [tempo_parent_binding::formal::claims::inputs::QuorumsIncludeHonestVotes]
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims/inputs.rs', lines 19:0-23:1
+    Visibility: public -/
+structure formal.claims.inputs.QuorumsIncludeHonestVotes where
+  quorum : formal.environment.model.Quorum
+  notarize_byzantine : Std.U16
+  finalize_byzantine : Std.U16
+
+/-- [tempo_parent_binding::formal::environment::model::Context]
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 58:0-61:1 -/
+structure formal.environment.model.Context where
+  slot : Std.U64
+  parent : (Std.U64 × formal.environment.model.Commitment)
+
+/-- [tempo_parent_binding::formal::environment::model::Reconstruction]
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 69:0-75:1 -/
+structure formal.environment.model.Reconstruction where
+  commitment : formal.environment.model.Commitment
+  context : formal.environment.model.Context
+  execution_parent : Std.U64
+  fetched_parent : formal.environment.model.Commitment
+
+/-- [tempo_parent_binding::formal::claims::inputs::FreshFinalityBindsParent]
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims/inputs.rs', lines 26:0-32:1
+    Visibility: public -/
+structure formal.claims.inputs.FreshFinalityBindsParent where
+  advertised : formal.environment.model.Commitment
+  candidate : formal.environment.model.Reconstruction
+  selected : formal.environment.model.Context
+  uses_embedded_context : Bool
+  quorum : formal.environment.model.Quorum
+
+/-- Trait declaration: [tempo_parent_binding::formal::environment::model::ContextHash]
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 63:0-65:1 -/
+structure formal.environment.model.ContextHash (Self : Type _) where
+  hash : Self → formal.environment.model.Context → RustM Std.U64
 
 end tempo_parent_binding

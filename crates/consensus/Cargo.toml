@@ -92,6 +92,7 @@ tracing.workspace = true
 url.workspace = true
 
 antithesis_sdk = { workspace = true, optional = true }
+arbitrary = { workspace = true, optional = true }
 serde_json = { workspace = true, default-features = true, optional = true }
 
 [dev-dependencies]
@@ -114,3 +115,4 @@ tracing-subscriber.workspace = true
 [features]
 default = []
 fuzz = ["dep:antithesis_sdk", "antithesis_sdk/full", "dep:serde_json"]
+arbitrary = ["dep:arbitrary"]

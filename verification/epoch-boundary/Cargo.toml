@@ -7,4 +7,7 @@ publish = false
 [workspace]
 
 [lib]
-path = "../../crates/consensus/src/epoch/manager/boundary/formal.rs"
+path = "../../crates/consensus/src/epoch/manager/boundary/formal_extraction.rs"
+
+[dependencies]
+arbitrary = { version = "1.4", features = ["derive"], optional = true }

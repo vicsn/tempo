@@ -14427,6 +14427,7 @@ dependencies = [
  "alloy-rpc-types-eth",
  "alloy-transport",
  "antithesis_sdk",
+ "arbitrary",
  "axum",
  "bytes",
  "clap",

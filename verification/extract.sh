@@ -12,14 +12,14 @@ set -eu
 target=${1:?usage: extract.sh TARGET}
 cd "$(dirname "$0")"
 awk -f commonware-lock.awk ../Cargo.lock | LC_ALL=C sort | diff -u commonware.lock -
-case "$target" in
-  finalized-validity|executor-prefix)
-    manifest="$PWD/commonware-proof.sha256"
-    (cd ../../monorepo-simplex-auditable &&
-      shasum -a 256 -c "$manifest")
-    ;;
-esac
+manifest="$PWD/commonware-proof.sha256"
 cd "$target"
+commonware_gen=
+if grep -q '^commonware-verification-simplex = ' Cargo.toml; then
+  companion=$(cd ../../../monorepo-simplex-auditable && pwd)
+  (cd "$companion" && shasum -a 256 -c "$manifest")
+  commonware_gen="$companion/verification/simplex/lean/CommonwareSimplex/Gen"
+fi
 lib=$(sed -n '/^\[\[lean_lib\]\]/,$ s/^name = "\(.*\)"/\1/p' lean/lakefile.toml)
 tools_dir=${XDG_CACHE_HOME:-"$HOME/.cache"}/hax/tools
 charon=${CHARON:-"$tools_dir/charon/nightly-2026.10.31/charon"}
@@ -34,9 +34,8 @@ llbc="$stage/$target.llbc"
 
 "$aeneas" -backend lean -split-files -loops-to-rec -extra-includes CommonwareVerification.Prelude \
   -dest "$stage" -subdir "$lib/Gen" "$llbc"
-if grep -q '^commonware-verification-simplex = ' Cargo.toml; then
-  python3 ../link-commonware.py "$stage/$lib/Gen" \
-    ../../../monorepo-simplex-auditable/verification/simplex/lean/CommonwareSimplex/Gen
+if [ -n "$commonware_gen" ]; then
+  python3 ../link-commonware.py "$stage/$lib/Gen" "$commonware_gen"
 fi
 out=${2:-"lean/$lib/Gen"}
 mkdir -p "$out"

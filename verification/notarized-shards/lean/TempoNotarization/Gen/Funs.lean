@@ -23,17 +23,17 @@ set_option maxRecDepth 2048
 namespace tempo_verification_notarization
 
 /-- [tempo_verification_notarization::notarization::supports_committee]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../../notarization.rs', lines 5:0-7:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/../notarization.rs', lines 5:0-7:1 -/
 def notarization.supports_committee
   (participants : Std.Usize) : RustM Bool := do
   if participants >= 4#usize
   then ok (participants <= 49153#usize)
   else ok false
 
-/-- [tempo_verification_notarization::formal::assumptions::admissible]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/assumptions.rs', lines 13:0-27:1 -/
-def formal.assumptions.admissible
-  (counts : formal.assumptions.Counts) : RustM Bool := do
+/-- [tempo_verification_notarization::formal::environment::model::admissible]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 15:0-29:1 -/
+def formal.environment.model.admissible
+  (counts : formal.environment.model.Counts) : RustM Bool := do
   let b ← notarization.supports_committee counts.participants
   if b
   then
@@ -62,12 +62,36 @@ def formal.assumptions.admissible
           else ok false
   else ok false
 
-/-- [tempo_verification_notarization::formal::assumptions::evidence]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/assumptions.rs', lines 47:0-66:1 -/
-def formal.assumptions.evidence
-  (member : formal.assumptions.Member) (index : Std.Usize)
+/-- [tempo_verification_notarization::formal::claims::fresh_notarization_has_assigned_shard_evidence]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 10:0-20:1 -/
+def formal.claims.fresh_notarization_has_assigned_shard_evidence
+  (input : formal.claims.inputs.FreshNotarizationHasAssignedShardEvidence) :
+  RustM Bool
+  := do
+  let b ← formal.environment.model.admissible input.counts
+  if b
+  then
+    let i ← input.counts.participants - 1#usize
+    let i1 ← i / 3#usize
+    let min_shards ← i1 + 1#usize
+    let «local» ←
+      if input.counts.proposer_encoded
+      then ok 1#usize
+      else ok 0#usize
+    let i2 ← input.counts.peer_shard_checks + «local»
+    if i2 >= min_shards
+    then
+      let i3 ← min_shards - 1#usize
+      ok (input.counts.peer_shard_checks >= i3)
+    else ok false
+  else ok true
+
+/-- [tempo_verification_notarization::formal::environment::model::evidence]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 51:0-70:1 -/
+def formal.environment.model.evidence
+  (member : formal.environment.model.Member) (index : Std.Usize)
   (proposer : Std.Usize) (commitment : Std.U64) :
-  RustM formal.assumptions.Evidence
+  RustM formal.environment.model.Evidence
   := do
   let b ←
     match member.voted_for with
@@ -78,7 +102,7 @@ def formal.assumptions.evidence
   if b
   then
     if member.byzantine
-    then ok formal.assumptions.Evidence.Byzantine
+    then ok formal.environment.model.Evidence.Byzantine
     else
       let b1 ←
         match member.checked with
@@ -91,7 +115,7 @@ def formal.assumptions.evidence
                else ok false
           else ok false
       if b1
-      then ok formal.assumptions.Evidence.Checked
+      then ok formal.environment.model.Evidence.Checked
       else
         if index = proposer
         then
@@ -102,42 +126,129 @@ def formal.assumptions.evidence
                            then ok true
                            else ok false
           if b2
-          then ok formal.assumptions.Evidence.Encoded
-          else ok formal.assumptions.Evidence.Invalid
-        else ok formal.assumptions.Evidence.Invalid
-  else ok formal.assumptions.Evidence.Absent
+          then ok formal.environment.model.Evidence.Encoded
+          else ok formal.environment.model.Evidence.Invalid
+        else ok formal.environment.model.Evidence.Invalid
+  else ok formal.environment.model.Evidence.Absent
 
-/-- [tempo_verification_notarization::formal::assumptions::collect]: loop 0:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/assumptions.rs', lines 82:4-102:1 -/
+/-- [tempo_verification_notarization::formal::claims::assigned_shard_matches_vote]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 25:0-47:1 -/
+def formal.claims.assigned_shard_matches_vote
+  (input : formal.claims.inputs.AssignedShardMatchesVote) : RustM Bool := do
+  let e ←
+    formal.environment.model.evidence input.member input.index input.proposer
+      input.commitment
+  match e with
+  | formal.environment.model.Evidence.Absent => ok true
+  | formal.environment.model.Evidence.Invalid => ok true
+  | formal.environment.model.Evidence.Byzantine => ok true
+  | formal.environment.model.Evidence.Checked =>
+    let b ←
+      match input.member.voted_for with
+      | none => ok false
+      | some vote => if vote = input.commitment
+                     then ok true
+                     else ok false
+    if b
+    then
+      if input.member.byzantine
+      then ok false
+      else
+        match input.member.checked with
+        | none => ok false
+        | some p =>
+          let (root, slot) := p
+          if root = input.commitment
+          then if slot = input.index
+               then ok true
+               else ok false
+          else ok false
+    else ok false
+  | formal.environment.model.Evidence.Encoded =>
+    let b ←
+      match input.member.voted_for with
+      | none => ok false
+      | some vote => if vote = input.commitment
+                     then ok true
+                     else ok false
+    if b
+    then
+      if input.member.byzantine
+      then ok false
+      else
+        if input.index = input.proposer
+        then
+          match input.member.encoded with
+          | none => ok false
+          | some root => if root = input.commitment
+                         then ok true
+                         else ok false
+        else ok false
+    else ok false
+
+/-- [tempo_verification_notarization::formal::claims::counted_quorum_has_shards]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 53:0-66:1 -/
+def formal.claims.counted_quorum_has_shards
+  (input : formal.claims.inputs.CountedQuorumHasShards) : RustM Bool := do
+  let b ← notarization.supports_committee input.c.participants
+  if b
+  then
+    let i ← input.c.participants - 1#usize
+    let f ← i / 3#usize
+    if input.c.byzantine_signers > f
+    then ok true
+    else
+      let «local» ←
+        if input.c.proposer_encoded
+        then ok 1#usize
+        else ok 0#usize
+      let i1 ← input.c.participants - f
+      let i2 ← i1 - input.c.byzantine_signers
+      let required_peers ← i2 - «local»
+      if input.c.peer_shard_checks < required_peers
+      then ok true
+      else
+        let i3 ← f + 1#usize
+        let i4 ← i3 - «local»
+        if input.c.peer_shard_checks >= i4
+        then ok (input.c.peer_shard_checks >= f)
+        else ok false
+  else ok true
+
+/-- [tempo_verification_notarization::formal::environment::model::collect]: loop 0:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 86:4-106:1 -/
 @[rust_loop]
-def formal.assumptions.collect_loop
-  (members : Slice formal.assumptions.Member) (proposer : Std.Usize)
+def formal.environment.model.collect_loop
+  (members : Slice formal.environment.model.Member) (proposer : Std.Usize)
   (commitment : Std.U64) (i : Std.Usize) (i1 : Std.Usize) (i2 : Std.Usize)
   (b : Bool) (i3 : Std.Usize) :
-  RustM (Option formal.assumptions.Counts)
+  RustM (Option formal.environment.model.Counts)
   := do
   let i4 := Slice.len members
   if i3 < i4
   then
     let m ← Slice.index_usize members i3
-    let e ← formal.assumptions.evidence m i3 proposer commitment
+    let e ← formal.environment.model.evidence m i3 proposer commitment
     match e with
-    | formal.assumptions.Evidence.Absent =>
+    | formal.environment.model.Evidence.Absent =>
       let i5 ← i3 + 1#usize
-      formal.assumptions.collect_loop members proposer commitment i i1 i2 b i5
-    | formal.assumptions.Evidence.Invalid => ok none
-    | formal.assumptions.Evidence.Byzantine =>
+      formal.environment.model.collect_loop members proposer commitment i i1 i2
+        b i5
+    | formal.environment.model.Evidence.Invalid => ok none
+    | formal.environment.model.Evidence.Byzantine =>
       let i5 ← lift (core.num.Usize.saturating_add i1 1#usize)
       let i6 ← i3 + 1#usize
-      formal.assumptions.collect_loop members proposer commitment i i5 i2 b i6
-    | formal.assumptions.Evidence.Checked =>
+      formal.environment.model.collect_loop members proposer commitment i i5 i2
+        b i6
+    | formal.environment.model.Evidence.Checked =>
       let i5 ← lift (core.num.Usize.saturating_add i2 1#usize)
       let i6 ← i3 + 1#usize
-      formal.assumptions.collect_loop members proposer commitment i i1 i5 b i6
-    | formal.assumptions.Evidence.Encoded =>
+      formal.environment.model.collect_loop members proposer commitment i i1 i5
+        b i6
+    | formal.environment.model.Evidence.Encoded =>
       let i5 ← i3 + 1#usize
-      formal.assumptions.collect_loop members proposer commitment i i1 i2 true
-        i5
+      formal.environment.model.collect_loop members proposer commitment i i1 i2
+        true i5
   else
     let i5 ← lift (core.num.Usize.saturating_add i1 i2)
     let i6 ← lift (core.convert.num.FromUsizeBool.from b)
@@ -152,137 +263,82 @@ def formal.assumptions.collect_loop
       })
 partial_fixpoint
 
-/-- [tempo_verification_notarization::formal::assumptions::collect]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/assumptions.rs', lines 70:0-102:1 -/
-def formal.assumptions.collect
-  (members : Slice formal.assumptions.Member) (proposer : Std.Usize)
+/-- [tempo_verification_notarization::formal::environment::model::collect]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 74:0-106:1 -/
+def formal.environment.model.collect
+  (members : Slice formal.environment.model.Member) (proposer : Std.Usize)
   (commitment : Std.U64) :
-  RustM (Option formal.assumptions.Counts)
+  RustM (Option formal.environment.model.Counts)
   := do
   let i := Slice.len members
   let b ← notarization.supports_committee i
   if b
   then
     let i1 := Slice.len members
-    formal.assumptions.collect_loop members proposer commitment i1 0#usize
-      0#usize false 0#usize
+    formal.environment.model.collect_loop members proposer commitment i1
+      0#usize 0#usize false 0#usize
   else ok none
 
-/-- [tempo_verification_notarization::formal::claims::fresh_notarization_has_assigned_shard_evidence]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/claims.rs', lines 6:0-13:1 -/
-def formal.claims.fresh_notarization_has_assigned_shard_evidence
-  (counts : formal.assumptions.Counts) : RustM Bool := do
-  let b ← formal.assumptions.admissible counts
-  if b
-  then
-    let i ← counts.participants - 1#usize
-    let i1 ← i / 3#usize
-    let min_shards ← i1 + 1#usize
-    let «local» ←
-      if counts.proposer_encoded
-      then ok 1#usize
-      else ok 0#usize
-    let i2 ← counts.peer_shard_checks + «local»
-    if i2 >= min_shards
-    then let i3 ← min_shards - 1#usize
-         ok (counts.peer_shard_checks >= i3)
-    else ok false
-  else ok true
-
-/-- [tempo_verification_notarization::formal::claims::assigned_shard_matches_vote]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/claims.rs', lines 17:0-38:1 -/
-def formal.claims.assigned_shard_matches_vote
-  (member : formal.assumptions.Member) (index : Std.Usize)
-  (proposer : Std.Usize) (commitment : Std.U64) :
-  RustM Bool
-  := do
-  let e ← formal.assumptions.evidence member index proposer commitment
-  match e with
-  | formal.assumptions.Evidence.Absent => ok true
-  | formal.assumptions.Evidence.Invalid => ok true
-  | formal.assumptions.Evidence.Byzantine => ok true
-  | formal.assumptions.Evidence.Checked =>
-    let b ←
-      match member.voted_for with
-      | none => ok false
-      | some vote => if vote = commitment
-                     then ok true
-                     else ok false
-    if b
-    then
-      if member.byzantine
-      then ok false
-      else
-        match member.checked with
-        | none => ok false
-        | some p =>
-          let (root, slot) := p
-          if root = commitment
-          then if slot = index
-               then ok true
-               else ok false
-          else ok false
-    else ok false
-  | formal.assumptions.Evidence.Encoded =>
-    let b ←
-      match member.voted_for with
-      | none => ok false
-      | some vote => if vote = commitment
-                     then ok true
-                     else ok false
-    if b
-    then
-      if member.byzantine
-      then ok false
-      else
-        if index = proposer
-        then
-          match member.encoded with
-          | none => ok false
-          | some root => if root = commitment
-                         then ok true
-                         else ok false
-        else ok false
-    else ok false
-
-/-- [tempo_verification_notarization::formal::claims::counted_quorum_has_shards]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/claims.rs', lines 42:0-54:1 -/
-def formal.claims.counted_quorum_has_shards
-  (c : formal.assumptions.Counts) : RustM Bool := do
-  let b ← notarization.supports_committee c.participants
-  if b
-  then
-    let i ← c.participants - 1#usize
-    let f ← i / 3#usize
-    if c.byzantine_signers > f
-    then ok true
-    else
-      let «local» ← if c.proposer_encoded
-                        then ok 1#usize
-                        else ok 0#usize
-      let i1 ← c.participants - f
-      let i2 ← i1 - c.byzantine_signers
-      let required_peers ← i2 - «local»
-      if c.peer_shard_checks < required_peers
-      then ok true
-      else
-        let i3 ← f + 1#usize
-        let i4 ← i3 - «local»
-        if c.peer_shard_checks >= i4
-        then ok (c.peer_shard_checks >= f)
-        else ok false
-  else ok true
-
 /-- [tempo_verification_notarization::formal::claims::authenticated_roster_has_shards]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/claims.rs', lines 59:0-68:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 72:0-84:1 -/
 def formal.claims.authenticated_roster_has_shards
-  (members : Slice formal.assumptions.Member) (proposer : Std.Usize)
-  (commitment : Std.U64) :
+  (input : formal.claims.inputs.AuthenticatedRosterHasShards) :
   RustM Bool
   := do
-  let o ← formal.assumptions.collect members proposer commitment
+  let s := alloc.vec.Vec.deref input.members
+  let o ← formal.environment.model.collect s input.proposer input.commitment
   match o with
   | none => ok true
-  | some c => formal.claims.counted_quorum_has_shards c
+  | some c => formal.claims.counted_quorum_has_shards { c }
+
+/-- [tempo_verification_notarization::formal::environment::model::{impl core::clone::Clone for tempo_verification_notarization::formal::environment::model::Counts}::clone]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 5:9-5:14
+    Visibility: public -/
+def formal.environment.model.Counts.Insts.CoreCloneClone.clone
+  (self : formal.environment.model.Counts) :
+  RustM formal.environment.model.Counts
+  := do
+  ok self
+
+/-- Trait implementation: [tempo_verification_notarization::formal::environment::model::{impl core::clone::Clone for tempo_verification_notarization::formal::environment::model::Counts}]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 5:9-5:14 -/
+@[reducible]
+def formal.environment.model.Counts.Insts.CoreCloneClone : core.clone.Clone
+  formal.environment.model.Counts := {
+  clone := formal.environment.model.Counts.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [tempo_verification_notarization::formal::environment::model::{impl core::marker::Copy for tempo_verification_notarization::formal::environment::model::Counts}]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 5:16-5:20 -/
+@[reducible]
+def formal.environment.model.Counts.Insts.CoreMarkerCopy : core.marker.Copy
+  formal.environment.model.Counts := {
+  cloneInst := formal.environment.model.Counts.Insts.CoreCloneClone
+}
+
+/-- [tempo_verification_notarization::formal::environment::model::{impl core::clone::Clone for tempo_verification_notarization::formal::environment::model::Member}::clone]:
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 33:9-33:14
+    Visibility: public -/
+def formal.environment.model.Member.Insts.CoreCloneClone.clone
+  (self : formal.environment.model.Member) :
+  RustM formal.environment.model.Member
+  := do
+  ok self
+
+/-- Trait implementation: [tempo_verification_notarization::formal::environment::model::{impl core::clone::Clone for tempo_verification_notarization::formal::environment::model::Member}]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 33:9-33:14 -/
+@[reducible]
+def formal.environment.model.Member.Insts.CoreCloneClone : core.clone.Clone
+  formal.environment.model.Member := {
+  clone := formal.environment.model.Member.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [tempo_verification_notarization::formal::environment::model::{impl core::marker::Copy for tempo_verification_notarization::formal::environment::model::Member}]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 33:16-33:20 -/
+@[reducible]
+def formal.environment.model.Member.Insts.CoreMarkerCopy : core.marker.Copy
+  formal.environment.model.Member := {
+  cloneInst := formal.environment.model.Member.Insts.CoreCloneClone
+}
 
 end tempo_verification_notarization

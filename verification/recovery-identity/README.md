@@ -1,36 +1,40 @@
-# Tempo coded recovery identity
+# Coded recovery identity, proved in Lean
 
-Two whole-block responses under one coding commitment agree on the execution block
-unless the responses exhibit an execution-digest collision. Wire agreement additionally
-requires both roots to have been established from the corresponding payloads, and it
-requires coding-root binding under the commitment's configuration. Certification alone
-does not establish that a peer used the original wire encoding.
+`Block::read_cfg` in [`block.rs`](../../crates/consensus/src/consensus/block.rs) calls [`retain_wire`](../../crates/consensus/src/consensus/block/recovery.rs) with the framed bytes and remaining input count. The whole-block model represents the digest and root checks in Commonware's `CodedBlock::from_decoded`. See the [verification guide](../README.md) for the method.
 
-The executable claims and assumptions are under
-`crates/consensus/src/consensus/block/formal/`. `Block::read_cfg` calls the extracted
-`retain_wire` with the exact framed bytes and the execution decoder's remaining byte
-count. Tempo's delivery projection in `coded::execution_block` obtains the digest from
-the sealed execution block. This code is exercised in the native regression.
+## What an auditor reads
 
-The whole-block acceptance model follows the digest and root branches in pinned
-Commonware's `CodedBlock::from_decoded`. The Lean claims quantify over arbitrary total
-execution digest and coding root functions. The model is checked against a native
-example using Tempo's RLP codec and Commonware's actual `Coding::decode_block`
-entry point, with the same commitment used on both trust paths. The example shows
-that the decoder accepts a bare typed envelope and its string-wrapped spelling,
-retains each spelling, and projects the same execution block. The checked path
-rejects the alternate spelling against the original root, while the trusted path
-returns the original commitment with the alternate bytes.
+- [`claims.rs`](../../crates/consensus/src/consensus/block/formal/claims.rs) Read every claim.
+- [`claims/inputs.rs`](../../crates/consensus/src/consensus/block/formal/claims/inputs.rs) Read the owned inputs each claim quantifies over.
+- [`claims/terms.rs`](../../crates/consensus/src/consensus/block/formal/claims/terms.rs) Read the independent identity or collision conditions.
+- [`environment.rs`](../../crates/consensus/src/consensus/block/formal/environment.rs) Lists the environment modules.
+- [`environment/model.rs`](../../crates/consensus/src/consensus/block/formal/environment/model.rs) Read the modeled observations and assumptions.
+- [`fuzz.rs`](../../crates/consensus/src/consensus/block/formal/fuzz.rs) Review the arbitrary-input runner as test code.
+- [`tests.rs`](../../crates/consensus/src/consensus/block/formal/tests.rs) Review the native examples as tests.
 
-The proof covers the production byte retention rule and the specified whole-block
-acceptance model. It does not verify the RLP decoder, Commonware's async recovery
-or shard regeneration, erasure coding, certificate authentication, or executor
-delivery across restart. Digest and root binding remain explicit collision
-conditions. No runtime change recomputes a trusted root.
+## What is proved
+
+| Property | Claims | Kind |
+| --- | --- | --- |
+| Accepted responses agree on execution identity or yield an execution collision | `delivered_execution_agrees` | Safety |
+| Independently root-checked responses agree on wire identity or yield a root collision | `checked_wire_agrees` | Safety |
+| An exact decode preserves the received wire bytes | `decoded_wire_is_retained` | Safety and liveness |
+
+## Environment assumptions
+
+The model receives exact decoded execution and wire identities under one commitment and coding configuration. The certified root path reuses the root, whereas the independently checked path recomputes it. The native Tempo regression `recovery_preserves_execution_identity` exercises both paths through Commonware's `Coding::decode_block` using bare and string-wrapped spellings of a typed envelope.
+
+## What is not proved
+
+| Gap | Why |
+| --- | --- |
+| Hash and coding-root binding | The identity operations are arbitrary. The two agreement claims permit an exhibited collision. |
+| RLP decoding, certificate authentication, async recovery, shard regeneration, erasure coding and delivery across restart | The model receives successful decode and the selected commitment, and checks only the whole-block identity branches and wire retention. |
+
+## Running it
 
 ```sh
-cargo test --locked --manifest-path verification/recovery-identity/Cargo.toml
-cargo test --locked -p tempo-consensus --lib recovery_preserves_execution_identity
-sh verification/extract.sh recovery-identity
-(cd verification/recovery-identity/lean && lake build)
+verification/check.sh recovery-identity
 ```
+
+The check enables the `arbitrary` feature, which exposes `formal::fuzz::Claim` to fuzz drivers.

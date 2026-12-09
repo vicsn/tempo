@@ -6,7 +6,7 @@ target=${1:?usage: check.sh TARGET}
 target_dir=$(cd "$target" && pwd)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-cargo test --locked --manifest-path "$target_dir/Cargo.toml"
+cargo test --locked --features arbitrary --manifest-path "$target_dir/Cargo.toml"
 ./extract.sh "$target" "$stage"
 lib=$(sed -n '/^\[\[lean_lib\]\]/,$ s/^name = "\(.*\)"/\1/p' "$target_dir/lean/lakefile.toml")
 diff -ru "$target_dir/lean/$lib/Gen" "$stage"

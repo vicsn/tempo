@@ -1,11 +1,17 @@
 import TempoFreshValidity.Certificate
 
+/-! # Fresh quorum composition
+
+Proves the vote and receipt scans in the executable certified application claim.
+Checked; nothing here is trusted.
+-/
+
 open Aeneas Aeneas.Std Result
 open tempo_verification_fresh_validity.formal
-open tempo_verification_fresh_validity.formal.model
+open tempo_verification_fresh_validity.formal.environment.model.evidence
 open commonware_verification_simplex
 
-namespace tempo_verification_fresh_validity.composition
+namespace tempo_verification_fresh_validity.formal.environment.model.quorum
 
 private def Reviewed (r : RustM (Option Bool)) : Prop :=
   r = ok none ∨ r = ok (some true)
@@ -70,14 +76,14 @@ private theorem review_receipt_spec {T : Type _} (B : Bind T) (t : Round)
   | some receipt =>
     obtain ⟨vote, hv⟩ := vote_total t.mode receipt.evidence
     obtain ⟨id, hid⟩ := total binding receipt.subject.block
-    have checked := claims.finalized_subject_is_valid.holds B binding t.mode t.finalized receipt total
+    have checked := claims.proofs.finalized_subject_is_valid_true B binding ⟨t.mode, t.finalized, receipt⟩ total
     have hv' : ∃ w, witness_vote t.mode = ok w ∧ honest_vote t.mode w receipt.evidence = ok vote := by
       cases m : t.mode <;> simp_all [witness_vote]
     obtain ⟨w, hw, he⟩ := hv'
     cases vote <;> simp [read, hw, he, hid, checked, Reviewed]
     split_ifs <;> simp_all
 
-private theorem prior_share_total (receipt : Option formal.quorum_model.NotarizeReceipt)
+private theorem prior_share_total (receipt : Option commonware_verification_simplex.formal.environment.model.quorum.NotarizeReceipt)
     (subject admitted : U64) : ∃ b, prior_share receipt subject admitted = ok b := by
   cases receipt with
   | none => exact ⟨_, rfl⟩
@@ -86,8 +92,8 @@ private theorem prior_share_total (receipt : Option formal.quorum_model.Notarize
       simp [prior_share, hs, ht]
 
 private theorem review_prior_loop_spec {T : Type _} (B : Bind T) (t : Round)
-    (members : Slice formal.quorum_model.Member) (observations : Slice (Option Receipt))
-    (binding : T) (member : formal.quorum_model.Member) (f q : U32)
+    (members : Slice commonware_verification_simplex.formal.environment.model.quorum.Member) (observations : Slice (Option Receipt))
+    (binding : T) (member : commonware_verification_simplex.formal.environment.model.quorum.Member) (f q : U32)
     (state : Review) (i : Usize)
     (receipts : observations.length = members.length)
     (prior : member.notarize_receipts.length = members.length)
@@ -127,8 +133,8 @@ termination_by members.length - i.val
 decreasing_by all_goals omega
 
 private theorem review_prior_spec {T : Type _} (B : Bind T) (t : Round)
-    (members : Slice formal.quorum_model.Member) (observations : Slice (Option Receipt))
-    (binding : T) (member : formal.quorum_model.Member) (f q : U32)
+    (members : Slice commonware_verification_simplex.formal.environment.model.quorum.Member) (observations : Slice (Option Receipt))
+    (binding : T) (member : commonware_verification_simplex.formal.environment.model.quorum.Member) (f q : U32)
     (receipts : observations.length = members.length)
     (prior : member.notarize_receipts.length = members.length)
     (separate : f.val < q.val)
@@ -139,8 +145,8 @@ private theorem review_prior_spec {T : Type _} (B : Bind T) (t : Round)
     review_prior_loop_spec B t members observations binding member f q state 0#usize receipts prior separate inv total
 
 private theorem review_member_spec {T : Type _} (B : Bind T) (t : Round)
-    (members : Slice formal.quorum_model.Member) (observations : Slice (Option Receipt))
-    (binding : T) (member : formal.quorum_model.Member) (i : Usize) (n f q : U32)
+    (members : Slice commonware_verification_simplex.formal.environment.model.quorum.Member) (observations : Slice (Option Receipt))
+    (binding : T) (member : commonware_verification_simplex.formal.environment.model.quorum.Member) (i : Usize) (n f q : U32)
     (hi : i.val < members.length) (receipts : observations.length = members.length)
     (separate : f.val < q.val)
     (total : ∀ input block, ∃ v, B.commitment input block = ok v) :
@@ -166,8 +172,8 @@ private theorem review_member_spec {T : Type _} (B : Bind T) (t : Round)
     · simp [review_member, hc, hobs, same, Reviewed]
 
 private theorem review_finalize_share_spec {T : Type _} (B : Bind T) (t : Round)
-    (members : Slice formal.quorum_model.Member) (observations : Slice (Option Receipt))
-    (binding : T) (member : formal.quorum_model.Member) (i : Usize) (share : Bool) (n f q : U32)
+    (members : Slice commonware_verification_simplex.formal.environment.model.quorum.Member) (observations : Slice (Option Receipt))
+    (binding : T) (member : commonware_verification_simplex.formal.environment.model.quorum.Member) (i : Usize) (share : Bool) (n f q : U32)
     (hi : i.val < members.length) (receipts : observations.length = members.length)
     (separate : f.val < q.val)
     (total : ∀ input block, ∃ v, B.commitment input block = ok v) :
@@ -179,7 +185,7 @@ private theorem review_finalize_share_spec {T : Type _} (B : Bind T) (t : Round)
   rcases good with h | h <;> simp [h]
 
 private theorem review_finalization_loop_spec {T : Type _} (B : Bind T) (t : Round)
-    (members : Slice formal.quorum_model.Member) (votes : Slice Bool)
+    (members : Slice commonware_verification_simplex.formal.environment.model.quorum.Member) (votes : Slice Bool)
     (observations : Slice (Option Receipt))
     (binding : T) (n f q : U32)
     (state : Review) (i : Usize)
@@ -210,8 +216,8 @@ private theorem review_finalization_loop_spec {T : Type _} (B : Bind T) (t : Rou
 termination_by members.length - i.val
 decreasing_by omega
 
-private theorem review_finalization_spec {T : Type _} (B : Bind T) (t : Round)
-    (members : Slice formal.quorum_model.Member) (votes : Slice Bool)
+theorem review_finalization_spec {T : Type _} (B : Bind T) (t : Round)
+    (members : Slice commonware_verification_simplex.formal.environment.model.quorum.Member) (votes : Slice Bool)
     (observations : Slice (Option Receipt))
     (binding : T) (n : U32)
     (total : ∀ input block, ∃ v, B.commitment input block = ok v) :
@@ -240,23 +246,15 @@ private theorem review_finalization_spec {T : Type _} (B : Bind T) (t : Round)
   exact review_finalization_loop_spec B t members votes observations binding n f q state 0#usize
     (by omega) (by omega) (by omega) inv total
 
-theorem certified_application_witness_spec {T : Type _} (B : Bind T) (t : Round)
-    (members : Slice formal.quorum_model.Member) (votes : Slice Bool)
-    (observations : Slice (Option Receipt))
-    (binding : T) (n : U32)
-    (total : ∀ input block, ∃ v, B.commitment input block = ok v) :
-    certified_claims.certified_application_witness B t members votes observations binding n = ok true := by
-  have h := review_finalization_spec B t members votes observations binding n total
-  rcases h with h | h <;> simp [certified_claims.certified_application_witness, h]
+end tempo_verification_fresh_validity.formal.environment.model.quorum
 
-end tempo_verification_fresh_validity.composition
+namespace tempo_verification_fresh_validity.formal.claims.proofs
 
-namespace tempo_verification_fresh_validity.certified_claims
+theorem certified_application_witness_true : claim% certified_application_witness := by
+  intro T B binding input total
+  have h := environment.model.quorum.review_finalization_spec B input.round
+    (alloc.vec.Vec.deref input.members) (alloc.vec.Vec.deref input.finalizers)
+    (alloc.vec.Vec.deref input.receipts) binding input.n total
+  rcases h with h | h <;> simp [certified_application_witness, h]
 
-theorem certified_application_witness.holds : claim% certified_application_witness := by
-  intro T B round members votes observations binding n total
-  exact composition.certified_application_witness_spec B round members votes observations binding n total
-
-#check_claims tempo_verification_fresh_validity.certified_claims
-
-end tempo_verification_fresh_validity.certified_claims
+end tempo_verification_fresh_validity.formal.claims.proofs

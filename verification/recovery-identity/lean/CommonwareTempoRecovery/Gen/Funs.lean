@@ -22,26 +22,42 @@ set_option maxRecDepth 2048
 
 namespace tempo_verification_recovery
 
-/-- [tempo_verification_recovery::model::execution_collision]:
-    Source: '../../crates/consensus/src/consensus/block/formal/model.rs', lines 45:0-47:1 -/
-def model.execution_collision
-  {T : Type _} (IdentityInst : model.Identity T) (identity : T) (a : Std.U64)
+/-- [tempo_verification_recovery::formal::claims::terms::execution_collision]:
+    Source: '../../crates/consensus/src/consensus/block/formal/claims/terms.rs', lines 4:0-6:1 -/
+def formal.claims.terms.execution_collision
+  {T : Type _} (environmentmodelIdentityInst :
+  formal.environment.model.Identity T) (identity : T) (a : Std.U64)
   (b : Std.U64) :
   RustM Bool
   := do
   if a != b
   then
-    let i ← IdentityInst.digest identity a
-    let i1 ← IdentityInst.digest identity b
+    let i ← environmentmodelIdentityInst.digest identity a
+    let i1 ← environmentmodelIdentityInst.digest identity b
     ok (i = i1)
   else ok false
 
-/-- [tempo_verification_recovery::model::accepts_whole]:
-    Source: '../../crates/consensus/src/consensus/block/formal/model.rs', lines 28:0-42:1 -/
-def model.accepts_whole
-  {T : Type _} (IdentityInst : model.Identity T) (identity : T)
-  (response : model.Response) (digest : Std.U64) (root : Std.U64)
-  (root_checked : Bool) :
+/-- [tempo_verification_recovery::formal::claims::terms::wire_collision]:
+    Source: '../../crates/consensus/src/consensus/block/formal/claims/terms.rs', lines 9:0-11:1 -/
+def formal.claims.terms.wire_collision
+  {T : Type _} (environmentmodelIdentityInst :
+  formal.environment.model.Identity T) (identity : T) (a : Std.U64)
+  (b : Std.U64) :
+  RustM Bool
+  := do
+  if a != b
+  then
+    let i ← environmentmodelIdentityInst.root identity a
+    let i1 ← environmentmodelIdentityInst.root identity b
+    ok (i = i1)
+  else ok false
+
+/-- [tempo_verification_recovery::formal::environment::model::accepts_whole]:
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/model.rs', lines 30:0-44:1 -/
+def formal.environment.model.accepts_whole
+  {T : Type _} (IdentityInst : formal.environment.model.Identity T)
+  (identity : T) (response : formal.environment.model.Response)
+  (digest : Std.U64) (root : Std.U64) (root_checked : Bool) :
   RustM Bool
   := do
   let i ← IdentityInst.digest identity response.execution
@@ -53,62 +69,55 @@ def model.accepts_whole
          ok (i1 = root)
     else ok true
 
-/-- [tempo_verification_recovery::claims::delivered_execution_agrees]:
-    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 9:0-24:1 -/
-def claims.delivered_execution_agrees
-  {T : Type _} (modelIdentityInst : model.Identity T) (identity : T)
-  (a : model.Response) (b : model.Response) (digest : Std.U64) (root : Std.U64)
-  (a_checked : Bool) (b_checked : Bool) :
+/-- [tempo_verification_recovery::formal::claims::delivered_execution_agrees]:
+    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 17:0-35:1 -/
+def formal.claims.delivered_execution_agrees
+  {T : Type _} (environmentmodelIdentityInst :
+  formal.environment.model.Identity T) (identity : T)
+  (input : formal.claims.inputs.DeliveredExecutionAgrees) :
   RustM Bool
   := do
-  let b1 ←
-    model.accepts_whole modelIdentityInst identity a digest root a_checked
-  if b1
+  let b ←
+    formal.environment.model.accepts_whole environmentmodelIdentityInst
+      identity input.a input.digest input.root input.a_checked
+  if b
   then
-    let b2 ←
-      model.accepts_whole modelIdentityInst identity b digest root b_checked
-    if b2
+    let b1 ←
+      formal.environment.model.accepts_whole environmentmodelIdentityInst
+        identity input.b input.digest input.root input.b_checked
+    if b1
     then
-      if a.execution = b.execution
+      if input.a.execution = input.b.execution
       then ok true
       else
-        model.execution_collision modelIdentityInst identity a.execution
-          b.execution
+        formal.claims.terms.execution_collision environmentmodelIdentityInst
+          identity input.a.execution input.b.execution
     else ok true
   else ok true
 
-/-- [tempo_verification_recovery::model::wire_collision]:
-    Source: '../../crates/consensus/src/consensus/block/formal/model.rs', lines 50:0-52:1 -/
-def model.wire_collision
-  {T : Type _} (IdentityInst : model.Identity T) (identity : T) (a : Std.U64)
-  (b : Std.U64) :
+/-- [tempo_verification_recovery::formal::claims::checked_wire_agrees]:
+    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 40:0-56:1 -/
+def formal.claims.checked_wire_agrees
+  {T : Type _} (environmentmodelIdentityInst :
+  formal.environment.model.Identity T) (identity : T)
+  (input : formal.claims.inputs.CheckedWireAgrees) :
   RustM Bool
   := do
-  if a != b
+  let b ←
+    formal.environment.model.accepts_whole environmentmodelIdentityInst
+      identity input.a input.digest input.root true
+  if b
   then
-    let i ← IdentityInst.root identity a
-    let i1 ← IdentityInst.root identity b
-    ok (i = i1)
-  else ok false
-
-/-- [tempo_verification_recovery::claims::checked_wire_agrees]:
-    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 29:0-42:1 -/
-def claims.checked_wire_agrees
-  {T : Type _} (modelIdentityInst : model.Identity T) (identity : T)
-  (a : model.Response) (b : model.Response) (digest : Std.U64) (root : Std.U64)
-  :
-  RustM Bool
-  := do
-  let b1 ← model.accepts_whole modelIdentityInst identity a digest root true
-  if b1
-  then
-    let b2 ←
-      model.accepts_whole modelIdentityInst identity b digest root true
-    if b2
+    let b1 ←
+      formal.environment.model.accepts_whole environmentmodelIdentityInst
+        identity input.b input.digest input.root true
+    if b1
     then
-      if a.wire = b.wire
+      if input.a.wire = input.b.wire
       then ok true
-      else model.wire_collision modelIdentityInst identity a.wire b.wire
+      else
+        formal.claims.terms.wire_collision environmentmodelIdentityInst
+          identity input.a.wire input.b.wire
     else ok true
   else ok true
 
@@ -120,15 +129,41 @@ def recovery.retain_wire
   then ok (some original)
   else ok none
 
-/-- [tempo_verification_recovery::claims::decoded_wire_is_retained]:
-    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 47:0-52:1 -/
-def claims.decoded_wire_is_retained
-  (unread : Std.Usize) (received : Std.U64) : RustM Bool := do
-  let o ← recovery.retain_wire unread received
+/-- [tempo_verification_recovery::formal::claims::decoded_wire_is_retained]:
+    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 61:0-67:1 -/
+def formal.claims.decoded_wire_is_retained
+  (input : formal.claims.inputs.DecodedWireIsRetained) : RustM Bool := do
+  let o ← recovery.retain_wire input.unread input.received
   match o with
-  | none => ok (unread != 0#usize)
-  | some kept => if unread = 0#usize
-                 then ok (kept = received)
-                 else ok false
+  | none => ok (input.unread != 0#usize)
+  | some kept =>
+    if input.unread = 0#usize
+    then ok (kept = input.received)
+    else ok false
+
+/-- [tempo_verification_recovery::formal::environment::model::{impl core::clone::Clone for tempo_verification_recovery::formal::environment::model::Response}::clone]:
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/model.rs', lines 16:9-16:14
+    Visibility: public -/
+def formal.environment.model.Response.Insts.CoreCloneClone.clone
+  (self : formal.environment.model.Response) :
+  RustM formal.environment.model.Response
+  := do
+  ok self
+
+/-- Trait implementation: [tempo_verification_recovery::formal::environment::model::{impl core::clone::Clone for tempo_verification_recovery::formal::environment::model::Response}]
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/model.rs', lines 16:9-16:14 -/
+@[reducible]
+def formal.environment.model.Response.Insts.CoreCloneClone : core.clone.Clone
+  formal.environment.model.Response := {
+  clone := formal.environment.model.Response.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [tempo_verification_recovery::formal::environment::model::{impl core::marker::Copy for tempo_verification_recovery::formal::environment::model::Response}]
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/model.rs', lines 16:16-16:20 -/
+@[reducible]
+def formal.environment.model.Response.Insts.CoreMarkerCopy : core.marker.Copy
+  formal.environment.model.Response := {
+  cloneInst := formal.environment.model.Response.Insts.CoreCloneClone
+}
 
 end tempo_verification_recovery

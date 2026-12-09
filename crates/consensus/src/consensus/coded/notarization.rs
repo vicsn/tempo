@@ -7,5 +7,10 @@ pub(crate) const fn supports_committee(participants: usize) -> bool {
 }
 
 #[cfg(test)]
+#[allow(
+    dead_code,
+    unreachable_pub,
+    reason = "the verification crate exposes the formal fuzz interface"
+)]
 #[path = "notarization/formal.rs"]
 mod formal;

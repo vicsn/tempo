@@ -11,9 +11,6 @@
 //! blocks through the executor and checks proposals before this node votes for
 //! them.
 
-#[cfg(test)]
-#[path = "validity/formal.rs"]
-mod formal;
 mod r#impl;
 mod parent_state;
 mod validity;

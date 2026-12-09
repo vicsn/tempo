@@ -10,11 +10,22 @@ that the registry release lacks. Applying its authenticated-history theorem to
 a released node requires evidence that the node's actual votes and deliveries
 satisfy the Rust transcript premises, including after recovery.
 
-Each target compiles a Rust assertion alongside the production decisions it exercises.
-Read the component's `formal/` files for the assertion, its inputs and its assumptions.
-Scope a theorem to those inputs and decisions. An async caller, a cryptographic
-operation or a durable write represented by an input needs its own evidence when
-applying the result to a live node.
+Each target compiles the Rust claim and the production decisions it exercises. Start at the
+component's `formal.rs`. In `formal/claims.rs` each function states one property, and
+`formal/claims/inputs.rs` defines the owned input named for it. Read the component's
+environment alongside the claim for the evidence supplied by callers. Applying a theorem to
+a live node requires evidence for any async caller, cryptographic operation or durable write
+represented by an input.
+
+| Target | Production boundary |
+| --- | --- |
+| [finalized-validity](finalized-validity/README.md) | Application checks supporting a fresh finalization |
+| [coded-parent](coded-parent/README.md) | Selected parent and reconstructed coded candidate |
+| [recovery-identity](recovery-identity/README.md) | Execution identity and recovered wire bytes |
+| [epoch-boundary](epoch-boundary/README.md) | Header and committee used at an epoch transition |
+| [executor-prefix](executor-prefix/README.md) | Execution hashes at durably acknowledged heights |
+| [follower-finality](follower-finality/README.md) | Finalizations accepted under the learned epoch authority |
+| [notarized-shards](notarized-shards/README.md) | Honest assigned shard indices behind a fresh coded quorum |
 
 Run `verification/check.sh TARGET` from the repository root. It runs the Rust tests,
 re-extracts the target, compares the generated Lean definitions, and builds its
@@ -33,12 +44,9 @@ Commonware Simplex proof from a sibling checkout named
 authenticated quorum and causal rotating ancestry modules. Extraction
 checks the companion Rust crate, production decision sources, generated semantics,
 and imported proof modules against
-`commonware-proof.sha256`. The reviewed proof snapshot is available in
-Commonware commit `9c637e26c4e3c1fffea1af34548c76157ee31703`. The other targets
+`commonware-proof.sha256`. The manifest identifies the exact companion sources for the uniform formal layout. The other targets
 only require this repository. Both compositions refer to the companion Rust
 crate by path. During extraction, the linker compares copies of Commonware
 declarations to the pinned owner's generated definitions and binds external
 functions to their Rust-qualified names. Lean checks the imported functions
-against the types Aeneas emitted for their callers. The seven target names are `finalized-validity`,
-`coded-parent`, `recovery-identity`, `epoch-boundary`, `executor-prefix`,
-`follower-finality`, and `notarized-shards`.
+against the types Aeneas emitted for their callers.

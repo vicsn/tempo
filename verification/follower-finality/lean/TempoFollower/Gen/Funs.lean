@@ -47,9 +47,9 @@ def rules.bind_block
       else ok (rules.Binding.EpochMismatch epoch)
   else ok rules.Binding.DigestMismatch
 
-/-- [tempo_verification_follower::model::accept]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/model.rs', lines 13:0-35:1 -/
-def model.accept
+/-- [tempo_verification_follower::formal::environment::model::accept]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 13:0-35:1 -/
+def formal.environment.model.accept
   (body_valid : Bool) (digest_matches : Bool) (block_epoch : Option Std.U64)
   (certificate_epoch : Std.U64) (registered_signature_valid : Option Bool)
   (fallback_from_epoch : Std.U64) (fallback_signature_valid : Bool) :
@@ -72,34 +72,31 @@ def model.accept
     | rules.Binding.EpochMismatch _ => ok false
   else ok false
 
-/-- [tempo_verification_follower::claims::binds_finality]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 9:0-36:1
-    Visibility: public -/
-def claims.binds_finality
-  (body_valid : Bool) (digest_matches : Bool) (block_epoch : Option Std.U64)
-  (certificate_epoch : Std.U64) (registered_signature_valid : Option Bool)
-  (fallback_from_epoch : Std.U64) (fallback_signature_valid : Bool) :
-  RustM Bool
-  := do
+/-- [tempo_verification_follower::formal::claims::binds_finality]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 12:0-40:1 -/
+def formal.claims.binds_finality
+  (input : formal.claims.inputs.BindsFinality) : RustM Bool := do
   let b ←
-    model.accept body_valid digest_matches block_epoch certificate_epoch
-      registered_signature_valid fallback_from_epoch fallback_signature_valid
+    formal.environment.model.accept input.body_valid input.digest_matches
+      input.block_epoch input.certificate_epoch
+      input.registered_signature_valid input.fallback_from_epoch
+      input.fallback_signature_valid
   if b
   then
-    if body_valid
+    if input.body_valid
     then
-      if digest_matches
+      if input.digest_matches
       then
         let b1 ←
-          match block_epoch with
+          match input.block_epoch with
           | none => ok false
-          | some epoch => ok (epoch = certificate_epoch)
+          | some epoch => ok (epoch = input.certificate_epoch)
         if b1
         then
-          match registered_signature_valid with
+          match input.registered_signature_valid with
           | none =>
-            if certificate_epoch >= fallback_from_epoch
-            then ok fallback_signature_valid
+            if input.certificate_epoch >= input.fallback_from_epoch
+            then ok input.fallback_signature_valid
             else ok false
           | some valid => ok valid
         else ok false
@@ -119,9 +116,9 @@ def rules.is_epoch_end
   (height : Std.U64) (last_height : Std.U64) : RustM Bool := do
   ok (height = last_height)
 
-/-- [tempo_verification_follower::model::install_boundary]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/model.rs', lines 40:0-52:1 -/
-def model.install_boundary
+/-- [tempo_verification_follower::formal::environment::model::install_boundary]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 40:0-52:1 -/
+def formal.environment.model.install_boundary
   (accepted_tip : Bool) (bound_to_tip : Bool) (height : Std.U64)
   (epoch_end : Std.U64) (next_epoch : Std.U64) (outcome_epoch : Std.U64) :
   RustM Bool
@@ -137,24 +134,22 @@ def model.install_boundary
     else ok false
   else ok false
 
-/-- [tempo_verification_follower::claims::binds_boundary]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 42:0-58:1
-    Visibility: public -/
-def claims.binds_boundary
-  (accepted_tip : Bool) (bound_to_tip : Bool) (height : Std.U64)
-  (epoch_end : Std.U64) (next_epoch : Std.U64) (claimed : Std.U64) :
-  RustM Bool
-  := do
+/-- [tempo_verification_follower::formal::claims::binds_boundary]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 46:0-63:1 -/
+def formal.claims.binds_boundary
+  (input : formal.claims.inputs.BindsBoundary) : RustM Bool := do
   let b ←
-    model.install_boundary accepted_tip bound_to_tip height epoch_end
-      next_epoch claimed
+    formal.environment.model.install_boundary input.accepted_tip
+      input.bound_to_tip input.height input.epoch_end input.next_epoch
+      input.claimed
   let b1 ←
-    if accepted_tip
+    if input.accepted_tip
     then
-      if bound_to_tip
-      then if height = epoch_end
-           then ok (next_epoch = claimed)
-           else ok false
+      if input.bound_to_tip
+      then
+        if input.height = input.epoch_end
+        then ok (input.next_epoch = input.claimed)
+        else ok false
       else ok false
     else ok false
   ok (b = b1)
@@ -169,65 +164,62 @@ def rules.retain_scope
   then ok (epoch < rotation_epoch)
   else ok true
 
-/-- [tempo_verification_follower::claims::retires_fallbacks]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 64:0-66:1
-    Visibility: public -/
-def claims.retires_fallbacks
-  (fallback : Bool) (scope : Std.U64) (rotation : Std.U64) : RustM Bool := do
-  let b ← rules.retain_scope fallback scope rotation
-  let b1 ← if fallback
-             then ok (scope >= rotation)
-             else ok false
+/-- [tempo_verification_follower::formal::claims::retires_fallbacks]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 69:0-76:1 -/
+def formal.claims.retires_fallbacks
+  (input : formal.claims.inputs.RetiresFallbacks) : RustM Bool := do
+  let b ← rules.retain_scope input.fallback input.scope input.rotation
+  let b1 ←
+    if input.fallback
+    then ok (input.scope >= input.rotation)
+    else ok false
   ok (b != b1)
 
-/-- [tempo_verification_follower::model::{tempo_verification_follower::model::Boundary}::installs]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/model.rs', lines 66:4-75:5
+/-- [tempo_verification_follower::formal::environment::model::{tempo_verification_follower::formal::environment::model::Boundary}::installs]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 67:4-76:5
     Visibility: public -/
-def model.Boundary.installs (self : model.Boundary) : RustM Bool := do
-  model.install_boundary self.tip_valid self.linked self.height self.epoch_end
-    self.next_epoch self.outcome_epoch
+def formal.environment.model.Boundary.installs
+  (self : formal.environment.model.Boundary) : RustM Bool := do
+  formal.environment.model.install_boundary self.tip_valid self.linked
+    self.height self.epoch_end self.next_epoch self.outcome_epoch
 
-/-- [tempo_verification_follower::claims::finality_after_boundary]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 70:0-101:1
-    Visibility: public -/
-def claims.finality_after_boundary
-  (boundary : model.Boundary) (cert_epoch : Std.U64)
-  (block_epoch : Option Std.U64) (body_valid : Bool) (digest_matches : Bool)
-  (boundary_key_valid : Bool) (fallback_key_valid : Bool) :
-  RustM Bool
-  := do
-  let b ← model.Boundary.installs boundary
+/-- [tempo_verification_follower::formal::claims::finality_after_boundary]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 82:0-114:1 -/
+def formal.claims.finality_after_boundary
+  (input : formal.claims.inputs.FinalityAfterBoundary) : RustM Bool := do
+  let b ← formal.environment.model.Boundary.installs input.boundary
   if b
   then
-    if cert_epoch != boundary.next_epoch
+    if input.cert_epoch != input.boundary.next_epoch
     then ok true
     else
       let registered ←
-        if cert_epoch = boundary.outcome_epoch
-        then ok (some boundary_key_valid)
+        if input.cert_epoch = input.boundary.outcome_epoch
+        then ok (some input.boundary_key_valid)
         else ok none
       let b1 ←
-        model.accept body_valid digest_matches block_epoch cert_epoch
-          registered 0#u64 fallback_key_valid
+        formal.environment.model.accept input.body_valid input.digest_matches
+          input.block_epoch input.cert_epoch registered 0#u64
+          input.fallback_key_valid
       if b1
       then
-        if boundary.tip_valid
+        if input.boundary.tip_valid
         then
-          if boundary.linked
+          if input.boundary.linked
           then
-            if body_valid
+            if input.body_valid
             then
-              if digest_matches
+              if input.digest_matches
               then
                 let b2 ←
-                  match block_epoch with
+                  match input.block_epoch with
                   | none => ok false
                   | some epoch =>
-                    if epoch = cert_epoch
+                    if epoch = input.cert_epoch
                     then ok true
                     else ok false
                 if b2
-                then ok boundary_key_valid
+                then ok input.boundary_key_valid
                 else ok false
               else ok false
             else ok false

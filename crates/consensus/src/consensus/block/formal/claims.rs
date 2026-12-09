@@ -1,6 +1,14 @@
+#[path = "claims/inputs.rs"]
+pub(crate) mod inputs;
+
+#[path = "claims/terms.rs"]
+mod terms;
+
+use terms::{execution_collision, wire_collision};
+
 use super::{
-    model::{Identity, Response, accepts_whole, execution_collision, wire_collision},
-    recovery::retain_wire,
+    super::recovery::retain_wire,
+    environment::model::{Identity, accepts_whole},
 };
 
 /// **Delivered execution identity.** (Safety.) Two accepted whole blocks under the same
@@ -8,13 +16,16 @@ use super::{
 /// This also applies when either response reused a certified root.
 pub(crate) fn delivered_execution_agrees<T: Identity>(
     identity: &T,
-    a: &Response,
-    b: &Response,
-    digest: u64,
-    root: u64,
-    a_checked: bool,
-    b_checked: bool,
+    input: &inputs::DeliveredExecutionAgrees,
 ) -> bool {
+    let inputs::DeliveredExecutionAgrees {
+        ref a,
+        ref b,
+        digest,
+        root,
+        a_checked,
+        b_checked,
+    } = *input;
     if !accepts_whole(identity, a, digest, root, a_checked)
         || !accepts_whole(identity, b, digest, root, b_checked)
     {
@@ -28,11 +39,14 @@ pub(crate) fn delivered_execution_agrees<T: Identity>(
 /// commitment's configuration.
 pub(crate) fn checked_wire_agrees<T: Identity>(
     identity: &T,
-    a: &Response,
-    b: &Response,
-    digest: u64,
-    root: u64,
+    input: &inputs::CheckedWireAgrees,
 ) -> bool {
+    let inputs::CheckedWireAgrees {
+        ref a,
+        ref b,
+        digest,
+        root,
+    } = *input;
     if !accepts_whole(identity, a, digest, root, true)
         || !accepts_whole(identity, b, digest, root, true)
     {
@@ -44,51 +58,10 @@ pub(crate) fn checked_wire_agrees<T: Identity>(
 /// **Decoded bytes preserve their provenance.** (Safety and liveness.) After an exact decode,
 /// the bytes kept for re-encoding are the received bytes. An incomplete decode retains nothing.
 /// The received bytes may differ from a local re-encoding of the decoded block.
-pub(crate) fn decoded_wire_is_retained(unread: usize, received: u64) -> bool {
+pub(crate) fn decoded_wire_is_retained(input: &inputs::DecodedWireIsRetained) -> bool {
+    let inputs::DecodedWireIsRetained { unread, received } = *input;
     match retain_wire(unread, received) {
         Some(kept) => unread == 0 && kept == received,
         None => unread != 0,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct Example;
-
-    impl Identity for Example {
-        fn digest(&self, execution: u64) -> u64 {
-            execution
-        }
-
-        fn root(&self, wire: u64) -> u64 {
-            wire
-        }
-    }
-
-    #[test]
-    fn certified_root_can_be_reused_for_a_distinct_payload() {
-        let a = Response {
-            execution: 1,
-            wire: 3,
-        };
-        let b = Response {
-            execution: 1,
-            wire: 5,
-        };
-        assert!(accepts_whole(&Example, &a, 1, 3, true));
-        assert!(accepts_whole(&Example, &b, 1, 3, false));
-        assert!(!accepts_whole(&Example, &b, 1, 3, true));
-        assert!(delivered_execution_agrees(
-            &Example, &a, &b, 1, 3, true, false
-        ));
-        assert!(checked_wire_agrees(&Example, &a, &b, 1, 3));
-    }
-
-    #[test]
-    fn exact_decode_keeps_original_bytes() {
-        assert!(decoded_wire_is_retained(0, 17));
-        assert!(decoded_wire_is_retained(1, 17));
     }
 }

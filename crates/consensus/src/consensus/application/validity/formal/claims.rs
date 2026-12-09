@@ -1,8 +1,20 @@
-//! Executable fresh validity claim for the selected honest witness.
+//! Executable validity claims for fresh finalized proposals.
 
-use super::model::{Evidence, Mode, honest_vote, witness_vote};
+use super::environment::model::{
+    Bind, Evidence, honest_vote, quorum::review_finalization, witness_vote,
+};
 
-pub(crate) fn fresh_witness_has_passed_all_checks(mode: Mode, evidence: Evidence) -> bool {
+#[path = "claims/inputs.rs"]
+pub mod inputs;
+
+/// **Fresh witnesses pass every check.** (Safety.) If the vote selected by the mode in
+/// `input` admits its evidence, that evidence records a passing parent, context, header,
+/// execution and boundary check. Optimistic notarization and durability-only certification
+/// cannot serve as that witness.
+pub(crate) fn fresh_witness_has_passed_all_checks(
+    input: &inputs::FreshWitnessHasPassedAllChecks,
+) -> bool {
+    let inputs::FreshWitnessHasPassedAllChecks { mode, evidence } = *input;
     if !honest_vote(mode, witness_vote(mode), evidence) {
         return true;
     }
@@ -18,15 +30,17 @@ pub(crate) fn fresh_witness_has_passed_all_checks(mode: Mode, evidence: Evidence
     }
 }
 
-/// A quorum-authenticated fresh proposal and its honest witness have independent
-/// subjects. An accepted witness establishes every applicable check on the
-/// finalized execution block, unless the two block identities collide.
-pub(crate) fn finalized_subject_is_valid<T: super::model::Bind>(
+/// **The checked subject matches the finalized block or reveals a collision.** (Safety.)
+/// When `input` supplies an eligible witness for the finalized parent, context and
+/// commitment under `bind`, either the finalized block passed every check or a distinct
+/// observed block opened the same commitment. This links a witness to a specific block.
+pub(crate) fn finalized_subject_is_valid<T: Bind>(
     bind: &T,
-    mode: Mode,
-    finalized: &super::model::Subject,
-    receipt: &super::model::Receipt,
+    input: &inputs::FinalizedSubjectIsValid,
 ) -> bool {
+    let mode = input.mode;
+    let finalized = &input.finalized;
+    let receipt = &input.receipt;
     let observed = &receipt.subject;
     if !honest_vote(mode, witness_vote(mode), receipt.evidence)
         || observed.parent != finalized.parent
@@ -50,40 +64,23 @@ pub(crate) fn finalized_subject_is_valid<T: super::model::Bind>(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fresh_witness_has_passed_all_checks_exhaustive() {
-        use super::super::model::Checks;
-
-        for mode in [Mode::Inline, Mode::Deferred, Mode::Coded] {
-            assert!(fresh_witness_has_passed_all_checks(
-                mode,
-                Evidence::Optimistic
-            ));
-            assert!(fresh_witness_has_passed_all_checks(
-                mode,
-                Evidence::DurableOnly
-            ));
-            for flags in 0u8..32 {
-                let checks = Checks {
-                    parent_matches: flags & 1 != 0,
-                    context_matches: flags & 2 != 0,
-                    header_passed: flags & 4 != 0,
-                    execution_passed: flags & 8 != 0,
-                    boundary_passed: flags & 16 != 0,
-                };
-                assert!(fresh_witness_has_passed_all_checks(
-                    mode,
-                    Evidence::Built(checks)
-                ));
-                assert!(fresh_witness_has_passed_all_checks(
-                    mode,
-                    Evidence::Verified(checks)
-                ));
-            }
-        }
-    }
+/// **Fresh certification has a checked witness or a collision.** (Safety.) If `input`
+/// supplies an admissible finalize quorum and its corresponding observations, the
+/// selected witness clears every check or opens a collision under `bind`. Inline uses
+/// a prior notarizer. Deferred and coded modes use the honest finalizer's own receipt.
+pub(crate) fn certified_application_witness<T: Bind>(
+    bind: &T,
+    input: &inputs::CertifiedApplicationWitness,
+) -> bool {
+    !matches!(
+        review_finalization(
+            &input.round,
+            &input.members,
+            &input.finalizers,
+            &input.receipts,
+            bind,
+            input.n,
+        ),
+        Some(false)
+    )
 }

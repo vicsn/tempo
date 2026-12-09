@@ -22,8 +22,61 @@ set_option maxRecDepth 2048
 
 namespace tempo_parent_binding
 
+/-- [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Commitment> for tempo_parent_binding::formal::environment::model::Commitment}::eq]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 46:4-51:5
+    Visibility: public -/
+def formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
+  (self : formal.environment.model.Commitment)
+  (other : formal.environment.model.Commitment) :
+  RustM Bool
+  := do
+  if self.block = other.block
+  then
+    if self.root = other.root
+    then
+      if self.context = other.context
+      then ok (self.config = other.config)
+      else ok false
+    else ok false
+  else ok false
+
+/-- [tempo_parent_binding::formal::claims::terms::binds_or_collides]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims/terms.rs', lines 4:0-17:1 -/
+def formal.claims.terms.binds_or_collides
+  (candidate : formal.environment.model.Reconstruction)
+  (selected : formal.environment.model.Context) (embedded_tag : Std.U64)
+  (selected_tag : Std.U64) :
+  RustM Bool
+  := do
+  let (i, c) := candidate.context.parent
+  let (i1, c1) := selected.parent
+  let same_parent ←
+    if i = i1
+    then
+      formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq c
+        c1
+    else ok false
+  if same_parent
+  then
+    let b ←
+      formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
+        candidate.fetched_parent c1
+    if b
+    then
+      if candidate.execution_parent = c1.block
+      then ok true
+      else if same_parent
+           then ok false
+           else ok (embedded_tag = selected_tag)
+    else if same_parent
+         then ok false
+         else ok (embedded_tag = selected_tag)
+  else if same_parent
+       then ok false
+       else ok (embedded_tag = selected_tag)
+
 /-- [tempo_parent_binding::parent_binding::execution_parent_matches]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/../parent_binding.rs', lines 4:0-9:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/parent_binding.rs', lines 4:0-9:1 -/
 def parent_binding.execution_parent_matches
   {TDigest : Type _} (corecmpPartialEqInst : core.cmp.PartialEq TDigest
   TDigest) (execution_parent : TDigest) (committed_block : TDigest) :
@@ -31,8 +84,17 @@ def parent_binding.execution_parent_matches
   := do
   corecmpPartialEqInst.eq execution_parent committed_block
 
+/-- [tempo_parent_binding::formal::claims::decoded_parent_digest_matches]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 14:0-21:1 -/
+def formal.claims.decoded_parent_digest_matches
+  (input : formal.claims.inputs.DecodedParentDigestMatches) : RustM Bool := do
+  let b ←
+    parent_binding.execution_parent_matches core.cmp.PartialEqU64
+      input.execution_parent input.committed_block
+  ok (b = (input.execution_parent = input.committed_block))
+
 /-- [tempo_parent_binding::parent_binding::parent_matches]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/../parent_binding.rs', lines 13:0-22:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/parent_binding.rs', lines 13:0-22:1 -/
 def parent_binding.parent_matches
   {TView : Type _} {TCommitment : Type _} {TDigest : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq TView TView)
@@ -55,110 +117,28 @@ def parent_binding.parent_matches
     else ok false
   else ok false
 
-/-- Trait implementation: [tempo_parent_binding::model::{impl core::marker::StructuralPartialEq for tempo_parent_binding::model::Commitment}]
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 46:13-46:22 -/
+/-- Trait implementation: [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Commitment> for tempo_parent_binding::formal::environment::model::Commitment}]
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 45:0-52:1 -/
 @[reducible]
-def model.Commitment.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq model.Commitment := {
+def formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment :
+  core.cmp.PartialEq formal.environment.model.Commitment
+  formal.environment.model.Commitment := {
+  eq := formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
 }
 
-/-- [tempo_parent_binding::model::{impl core::cmp::PartialEq<tempo_parent_binding::model::Commitment> for tempo_parent_binding::model::Commitment}::eq]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 46:13-46:22
-    Visibility: public -/
-def model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
-  (self : model.Commitment) (other : model.Commitment) : RustM Bool := do
-  if self.block = other.block
-  then
-    if self.root = other.root
-    then
-      if self.context = other.context
-      then ok (self.config = other.config)
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [tempo_parent_binding::model::{impl core::cmp::PartialEq<tempo_parent_binding::model::Commitment> for tempo_parent_binding::model::Commitment}]
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 46:13-46:22 -/
-@[reducible]
-def model.Commitment.Insts.CoreCmpPartialEqCommitment : core.cmp.PartialEq
-  model.Commitment model.Commitment := {
-  eq := model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
-}
-
-/-- [tempo_parent_binding::application_accepts]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 85:0-93:1 -/
-def application_accepts
-  (candidate : model.Reconstruction) (parent : (Std.U64 × model.Commitment)) :
-  RustM Bool
-  := do
-  let (_, c) := parent
-  let b ←
-    model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
-      candidate.fetched_parent c
-  if b
-  then
-    let (_, c1) := candidate.context.parent
-    parent_binding.parent_matches core.cmp.PartialEqU64
-      model.Commitment.Insts.CoreCmpPartialEqCommitment core.cmp.PartialEqU64
-      candidate.context.parent parent candidate.execution_parent c1.block
-  else ok false
-
-/-- [tempo_parent_binding::binds_or_collides]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 96:0-109:1 -/
-def binds_or_collides
-  (candidate : model.Reconstruction) (selected : model.Context)
-  (embedded_tag : Std.U64) (selected_tag : Std.U64) :
-  RustM Bool
-  := do
-  let (i, c) := candidate.context.parent
-  let (i1, c1) := selected.parent
-  let same_parent ←
-    if i = i1
-    then model.Commitment.Insts.CoreCmpPartialEqCommitment.eq c c1
-    else ok false
-  if same_parent
-  then
-    let b ←
-      model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
-        candidate.fetched_parent c1
-    if b
-    then
-      if candidate.execution_parent = c1.block
-      then ok true
-      else if same_parent
-           then ok false
-           else ok (embedded_tag = selected_tag)
-    else if same_parent
-         then ok false
-         else ok (embedded_tag = selected_tag)
-  else if same_parent
-       then ok false
-       else ok (embedded_tag = selected_tag)
-
-/-- [tempo_parent_binding::claims::decoded_parent_digest_matches]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 117:4-123:5 -/
-def claims.decoded_parent_digest_matches
-  (execution_parent : Std.U64) (committed_block : Std.U64) : RustM Bool := do
-  let b ←
-    parent_binding.execution_parent_matches core.cmp.PartialEqU64
-      execution_parent committed_block
-  ok (b = (execution_parent = committed_block))
-
-/-- [tempo_parent_binding::claims::accepted_parent_is_selected]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 127:4-139:5 -/
-def claims.accepted_parent_is_selected
-  (embedded : (Std.U64 × model.Commitment))
-  (selected : (Std.U64 × model.Commitment)) (execution_parent : Std.U64) :
-  RustM Bool
-  := do
-  let (i, c) := embedded
+/-- [tempo_parent_binding::formal::claims::accepted_parent_is_selected]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 26:0-39:1 -/
+def formal.claims.accepted_parent_is_selected
+  (input : formal.claims.inputs.AcceptedParentIsSelected) : RustM Bool := do
+  let (i, c) := input.embedded
   let b ←
     parent_binding.parent_matches core.cmp.PartialEqU64
-      model.Commitment.Insts.CoreCmpPartialEqCommitment core.cmp.PartialEqU64
-      embedded selected execution_parent c.block
+      formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment
+      core.cmp.PartialEqU64 input.embedded input.selected
+      input.execution_parent c.block
   if b
   then
-    let (i1, c1) := selected
+    let (i1, c1) := input.selected
     if i = i1
     then
       if c.block = c1.block
@@ -168,7 +148,7 @@ def claims.accepted_parent_is_selected
           if c.context = c1.context
           then
             if c.config = c1.config
-            then ok (execution_parent = c1.block)
+            then ok (input.execution_parent = c1.block)
             else ok false
           else ok false
         else ok false
@@ -176,85 +156,106 @@ def claims.accepted_parent_is_selected
     else ok false
   else ok true
 
-/-- [tempo_parent_binding::claims::quorums_include_honest_votes]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 143:4-156:5 -/
-def claims.quorums_include_honest_votes
-  (quorum : model.Quorum) (notarize_byzantine : Std.U16)
-  (finalize_byzantine : Std.U16) :
-  RustM Bool
-  := do
-  if quorum.notarize <= quorum.fault_bound
+/-- [tempo_parent_binding::formal::claims::quorums_include_honest_votes]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 44:0-58:1 -/
+def formal.claims.quorums_include_honest_votes
+  (input : formal.claims.inputs.QuorumsIncludeHonestVotes) : RustM Bool := do
+  if input.quorum.notarize <= input.quorum.fault_bound
   then ok true
   else
-    if quorum.finalize <= quorum.fault_bound
+    if input.quorum.finalize <= input.quorum.fault_bound
     then ok true
     else
-      if notarize_byzantine > quorum.fault_bound
+      if input.notarize_byzantine > input.quorum.fault_bound
       then ok true
       else
-        if finalize_byzantine > quorum.fault_bound
+        if input.finalize_byzantine > input.quorum.fault_bound
         then ok true
         else
-          if notarize_byzantine < quorum.notarize
-          then ok (finalize_byzantine < quorum.finalize)
+          if input.notarize_byzantine < input.quorum.notarize
+          then ok (input.finalize_byzantine < input.quorum.finalize)
           else ok false
 
-/-- [tempo_parent_binding::claims::fresh_finality_binds_parent]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/parent_binding.rs', lines 160:4-192:5 -/
-def claims.fresh_finality_binds_parent
-  {THash : Type _} (modelContextHashInst : model.ContextHash THash)
-  (hash : THash) (advertised : model.Commitment)
-  (candidate : model.Reconstruction) (selected : model.Context)
-  (uses_embedded_context : Bool) (quorum : model.Quorum) :
+/-- [tempo_parent_binding::formal::environment::harness::application_accepts]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/harness.rs', lines 5:0-16:1 -/
+def formal.environment.harness.application_accepts
+  (candidate : formal.environment.model.Reconstruction)
+  (parent : (Std.U64 × formal.environment.model.Commitment)) :
   RustM Bool
   := do
-  if quorum.notarize <= quorum.fault_bound
+  let (_, c) := parent
+  let b ←
+    formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
+      candidate.fetched_parent c
+  if b
+  then
+    let (_, c1) := candidate.context.parent
+    parent_binding.parent_matches core.cmp.PartialEqU64
+      formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment
+      core.cmp.PartialEqU64 candidate.context.parent parent
+      candidate.execution_parent c1.block
+  else ok false
+
+/-- [tempo_parent_binding::formal::claims::fresh_finality_binds_parent]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 66:0-100:1 -/
+def formal.claims.fresh_finality_binds_parent
+  {THash : Type _} (environmentmodelContextHashInst :
+  formal.environment.model.ContextHash THash) (hash : THash)
+  (input : formal.claims.inputs.FreshFinalityBindsParent) :
+  RustM Bool
+  := do
+  if input.quorum.notarize <= input.quorum.fault_bound
   then ok true
   else
-    if quorum.finalize <= quorum.fault_bound
+    if input.quorum.finalize <= input.quorum.fault_bound
     then ok true
     else
-      let selected_tag ← modelContextHashInst.hash hash selected
-      let embedded_tag ← modelContextHashInst.hash hash candidate.context
-      if selected_tag != advertised.context
+      let selected_tag ←
+        environmentmodelContextHashInst.hash hash input.selected
+      let embedded_tag ←
+        environmentmodelContextHashInst.hash hash input.candidate.context
+      if selected_tag != input.advertised.context
       then ok true
       else
         let b ←
-          model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
-            candidate.commitment advertised
+          formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
+            input.candidate.commitment input.advertised
         if b
         then
-          if embedded_tag != candidate.commitment.context
+          if embedded_tag != input.candidate.commitment.context
           then ok true
           else
             let local_accepted ←
-              application_accepts candidate selected.parent
+              formal.environment.harness.application_accepts input.candidate
+                input.selected.parent
             let embedded_accepted ←
-              application_accepts candidate candidate.context.parent
-            if uses_embedded_context
+              formal.environment.harness.application_accepts input.candidate
+                input.candidate.context.parent
+            if input.uses_embedded_context
             then
               if embedded_accepted
               then
-                if uses_embedded_context
+                if input.uses_embedded_context
                 then
-                  binds_or_collides candidate selected embedded_tag
-                    selected_tag
+                  formal.claims.terms.binds_or_collides input.candidate
+                    input.selected embedded_tag selected_tag
                 else
                   if local_accepted
                   then
-                    binds_or_collides candidate selected embedded_tag
-                      selected_tag
+                    formal.claims.terms.binds_or_collides input.candidate
+                      input.selected embedded_tag selected_tag
                   else ok true
               else ok true
             else
-              if uses_embedded_context
+              if input.uses_embedded_context
               then
-                binds_or_collides candidate selected embedded_tag selected_tag
+                formal.claims.terms.binds_or_collides input.candidate
+                  input.selected embedded_tag selected_tag
               else
                 if local_accepted
                 then
-                  binds_or_collides candidate selected embedded_tag
-                    selected_tag
+                  formal.claims.terms.binds_or_collides input.candidate
+                    input.selected embedded_tag selected_tag
                 else ok true
         else ok true
 

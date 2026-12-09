@@ -4,7 +4,11 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
-[lib]
-path = "../../crates/consensus/src/finalization_verifier/formal.rs"
 
 [workspace]
+
+[lib]
+path = "../../crates/consensus/src/finalization_verifier/formal_extraction.rs"
+
+[dependencies]
+arbitrary = { version = "1.4", features = ["derive"], optional = true }

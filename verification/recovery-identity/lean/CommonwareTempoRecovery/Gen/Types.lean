@@ -21,16 +21,43 @@ set_option maxRecDepth 2048
 
 namespace tempo_verification_recovery
 
-/-- Trait declaration: [tempo_verification_recovery::model::Identity]
-    Source: '../../crates/consensus/src/consensus/block/formal/model.rs', lines 21:0-26:1 -/
-structure model.Identity (Self : Type _) where
-  digest : Self → Std.U64 → RustM Std.U64
-  root : Self → Std.U64 → RustM Std.U64
-
-/-- [tempo_verification_recovery::model::Response]
-    Source: '../../crates/consensus/src/consensus/block/formal/model.rs', lines 15:0-18:1 -/
-structure model.Response where
+/-- [tempo_verification_recovery::formal::environment::model::Response]
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/model.rs', lines 17:0-20:1 -/
+structure formal.environment.model.Response where
   execution : Std.U64
   wire : Std.U64
+
+/-- [tempo_verification_recovery::formal::claims::inputs::DeliveredExecutionAgrees]
+    Source: '../../crates/consensus/src/consensus/block/formal/claims/inputs.rs', lines 6:0-13:1
+    Visibility: public -/
+structure formal.claims.inputs.DeliveredExecutionAgrees where
+  a : formal.environment.model.Response
+  b : formal.environment.model.Response
+  digest : Std.U64
+  root : Std.U64
+  a_checked : Bool
+  b_checked : Bool
+
+/-- [tempo_verification_recovery::formal::claims::inputs::CheckedWireAgrees]
+    Source: '../../crates/consensus/src/consensus/block/formal/claims/inputs.rs', lines 16:0-21:1
+    Visibility: public -/
+structure formal.claims.inputs.CheckedWireAgrees where
+  a : formal.environment.model.Response
+  b : formal.environment.model.Response
+  digest : Std.U64
+  root : Std.U64
+
+/-- [tempo_verification_recovery::formal::claims::inputs::DecodedWireIsRetained]
+    Source: '../../crates/consensus/src/consensus/block/formal/claims/inputs.rs', lines 24:0-27:1
+    Visibility: public -/
+structure formal.claims.inputs.DecodedWireIsRetained where
+  unread : Std.Usize
+  received : Std.U64
+
+/-- Trait declaration: [tempo_verification_recovery::formal::environment::model::Identity]
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/model.rs', lines 23:0-28:1 -/
+structure formal.environment.model.Identity (Self : Type _) where
+  digest : Self → Std.U64 → RustM Std.U64
+  root : Self → Std.U64 → RustM Std.U64
 
 end tempo_verification_recovery

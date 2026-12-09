@@ -1,38 +1,41 @@
-# Follower finality
+# Follower finality, proved in Lean
 
-`FinalizationVerifier::decode_and_verify` checks the body against its header, decodes the
-certificate, binds its proposal to the block and the epoch containing its height, and verifies
-against an authenticated epoch scheme or the eligible network identity fallback.
+`FinalizationVerifier::decode_and_verify` in [`finalization_verifier/mod.rs`](../../crates/consensus/src/finalization_verifier/mod.rs), the follower, the header stream and the scheme provider call the extracted [rules](../../crates/consensus/src/finalization_verifier/rules.rs). See the [verification guide](../README.md) for the method.
 
-The extracted functions in `finalization_verifier/rules.rs` are called by the verifier, follower
-driver, header stream, and scheme provider. The executable model and claims in
-`finalization_verifier/formal/` compose those functions with the results of the operations that
-supply their inputs. Lean checks the following claims using the shared `#check_claims` command.
+## What an auditor reads
 
-- `binds_finality` checks that every accepted block matches the signed digest and height epoch, has a
-  valid body, and has a valid signature under the selected verifier. An epoch-specific verifier
-  takes precedence even if verification under the fallback would succeed.
-- `binds_boundary` checks the live transition once a verified tip and a link to that tip are
-  supplied. Only the boundary height can install a verifier and the DKG outcome must name its
-  successor epoch.
-- `retires_fallbacks` checks the scheme provider's filter. A learned rotation removes speculative
-  scopes at and after its epoch while retaining known epoch-specific and earlier historical scopes.
+- [`claims.rs`](../../crates/consensus/src/finalization_verifier/formal/claims.rs) Read every claim.
+- [`claims/inputs.rs`](../../crates/consensus/src/finalization_verifier/formal/claims/inputs.rs) Read the owned inputs each claim quantifies over.
+- [`environment.rs`](../../crates/consensus/src/finalization_verifier/formal/environment.rs) Lists the environment modules.
+- [`environment/model.rs`](../../crates/consensus/src/finalization_verifier/formal/environment/model.rs) Read the modeled observations and assumptions.
+- [`fuzz.rs`](../../crates/consensus/src/finalization_verifier/formal/fuzz.rs) Review the arbitrary-input runner as test code.
+- [`tests.rs`](../../crates/consensus/src/finalization_verifier/formal/tests.rs) Review the native examples as tests.
 
-- `finality_after_boundary` composes authenticated ancestry, the boundary installation
-  gate, and signature verification under the resulting successor-epoch scope.
+## What is proved
 
-## Caller obligations
+| Property | Claims | Kind |
+| --- | --- | --- |
+| Accepted finality binds its block and the selected epoch verifier | `binds_finality` | Safety |
+| Boundary installation binds the authenticated transition | `binds_boundary` | Safety and liveness |
+| Rotation retires later fallback scopes and preserves other scopes | `retires_fallbacks` | Safety and liveness |
+| Successor-epoch finality uses its installed boundary key | `finality_after_boundary` | Safety |
 
-The follower driver routes verified events to Marshal. It learns the live boundary only from
-Marshal's finalized block delivery and acknowledges that block after observing its identity.
-The header stream verifies the sparse tip and checks each fetched chunk against the planned hashes
-before learning any boundary in that chunk. Startup separately relies on configured or durable
-local trust and the driver startup checks, or on the header stream's caller-supplied start hash.
-These are production call sites and regression-test obligations. The proof treats BLS verification,
-codec behavior, height mapping, execution header and body commitment checks, Marshal delivery and
-the stream's hash-chain checks as supplied results. It proves the post-observation cache filter,
-without modeling concurrently in-flight Marshal operations or rollback of finality accepted
-before an identity change was observed. Fallback across unknown epochs continues to depend on
-the configured or most recently observed key remaining authoritative for the target epoch.
+## Environment assumptions
 
-Run `verification/extract.sh follower-finality` and then `lake build` in `verification/follower-finality/lean`.
+The follower learns live boundaries from Marshal's finalized delivery. The header stream verifies the sparse tip and checks fetched chunks against planned hashes before learning a boundary. Startup uses configured or persisted trust, or the stream caller's start hash. Fallback across unknown epochs depends on the configured or most recently observed key remaining authoritative.
+
+## What is not proved
+
+| Gap | Why |
+| --- | --- |
+| BLS verification, codec, height mapping, and header and body integrity | The model receives these observations. |
+| Authenticity of Marshal delivery and stream ancestry | The model receives tip acceptance and a separate ancestry link. |
+| Concurrent Marshal requests and rollback after learning a rotation | The claims cover the policy at the point of observation. |
+
+## Running it
+
+```sh
+verification/check.sh follower-finality
+```
+
+The check enables the `arbitrary` feature, which exposes `formal::fuzz::Claim` to fuzz drivers.

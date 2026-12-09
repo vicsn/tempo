@@ -4,23 +4,27 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
+[lib]
+path = "../../crates/consensus/src/executor/formal_extraction.rs"
+
 [workspace]
 
-[lib]
-path = "../../crates/consensus/src/executor/formal/acknowledgement/mod.rs"
+[features]
+arbitrary = ["dep:arbitrary", "commonware-verification-simplex/arbitrary"]
 
 [dependencies]
+arbitrary = { version = "1.4", features = ["derive"], optional = true }
 commonware-verification-simplex = { path = "../../../monorepo-simplex-auditable/verification/simplex" }
 
 [package.metadata.charon]
-opaque = ["commonware_verification_simplex::formal::ancestry::history::step"]
+opaque = ["commonware_verification_simplex::formal::environment::model::history::step"]
 include = [
-    "commonware_verification_simplex::formal::ancestry::history::Head",
-    "commonware_verification_simplex::formal::ancestry::history::History",
-    "commonware_verification_simplex::formal::ancestry::history::Round",
-    "commonware_verification_simplex::formal::ancestry::history::Build",
-    "commonware_verification_simplex::formal::ancestry::history::Header",
-    "commonware_verification_simplex::formal::ancestry::history::Voter",
-    "commonware_verification_simplex::formal::ancestry::history::Shares",
-    "commonware_verification_simplex::formal::ancestry::history::Attempt",
+    "commonware_verification_simplex::formal::environment::model::history::Head",
+    "commonware_verification_simplex::formal::environment::model::history::History",
+    "commonware_verification_simplex::formal::environment::model::history::Round",
+    "commonware_verification_simplex::formal::environment::model::history::Build",
+    "commonware_verification_simplex::formal::environment::model::history::Header",
+    "commonware_verification_simplex::formal::environment::model::history::Voter",
+    "commonware_verification_simplex::formal::environment::model::history::Shares",
+    "commonware_verification_simplex::formal::environment::model::history::Attempt",
 ]

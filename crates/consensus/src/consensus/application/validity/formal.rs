@@ -1,7 +1,12 @@
-//! Model of the honest evidence required for fresh finalized proposals.
-
-#[path = "formal/model.rs"]
-pub(super) mod model;
+//! Executable verification claims beside the production decisions.
 
 #[path = "formal/claims.rs"]
-pub(super) mod claims;
+pub(crate) mod claims;
+#[path = "formal/environment.rs"]
+pub(crate) mod environment;
+#[cfg(feature = "arbitrary")]
+#[path = "formal/fuzz.rs"]
+pub mod fuzz;
+#[cfg(test)]
+#[path = "formal/tests.rs"]
+mod tests;

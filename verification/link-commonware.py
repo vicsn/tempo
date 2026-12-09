@@ -20,7 +20,12 @@ ITEM = re.compile(
 
 def shape(code):
     # The owner's crate prefix is implicit inside its own generated namespace.
-    return " ".join(code.replace(CRATE + ".", "").split())
+    # Keep literal contents exact while ignoring pretty-printer whitespace.
+    parts = re.split(r'("(?:\\.|[^"\\])*")', code)
+    return tuple(
+        part if i % 2 else " ".join(part.replace(CRATE + ".", "").split())
+        for i, part in enumerate(parts)
+    )
 
 
 def replace_once(source, old, new):

@@ -24,7 +24,7 @@ set_option maxRecDepth 2048
 namespace tempo_verification_fresh_validity
 
 /-- [tempo_verification_fresh_validity::validity::fresh_binding_matches]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../../validity.rs', lines 3:0-5:1 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 3:0-5:1 -/
 def validity.fresh_binding_matches
   (parent_matches : Bool) (context_matches : Bool) : RustM Bool := do
   if parent_matches
@@ -32,13 +32,13 @@ def validity.fresh_binding_matches
   else ok false
 
 /-- [tempo_verification_fresh_validity::validity::{tempo_verification_fresh_validity::validity::CheckedHeader<T>}::new]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../../validity.rs', lines 12:4-14:5 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 12:4-14:5 -/
 def validity.CheckedHeader.new
   {T : Type _} (value : T) : RustM (validity.CheckedHeader T) := do
   ok value
 
 /-- [tempo_verification_fresh_validity::validity::{tempo_verification_fresh_validity::validity::CheckedHeader<T>}::executed]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../../validity.rs', lines 17:4-22:5 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 17:4-22:5 -/
 def validity.CheckedHeader.executed
   {T : Type _} {D : Type _} (self : validity.CheckedHeader T)
   (verdict : Option D) :
@@ -48,10 +48,10 @@ def validity.CheckedHeader.executed
   | none => ok none
   | some duration => ok (some (self, duration))
 
-/-- [tempo_verification_fresh_validity::formal::model::checks_passed]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 43:0-56:1 -/
-def formal.model.checks_passed
-  (checks : formal.model.Checks) : RustM Bool := do
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::checks_passed]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 46:0-59:1 -/
+def formal.environment.model.evidence.checks_passed
+  (checks : formal.environment.model.evidence.Checks) : RustM Bool := do
   let b ←
     validity.fresh_binding_matches checks.parent_matches checks.context_matches
   if b
@@ -73,57 +73,66 @@ def formal.model.checks_passed
     else ok false
   else ok false
 
-/-- [tempo_verification_fresh_validity::formal::model::honest_vote]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 58:0-70:1 -/
-def formal.model.honest_vote
-  (mode : formal.model.Mode) (vote : formal.model.ApplicationVote)
-  (evidence : formal.model.Evidence) :
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::honest_vote]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 61:0-73:1 -/
+def formal.environment.model.evidence.honest_vote
+  (mode : formal.environment.model.evidence.Mode)
+  (vote : formal.environment.model.evidence.ApplicationVote)
+  (evidence : formal.environment.model.evidence.Evidence) :
   RustM Bool
   := do
   match evidence with
-  | formal.model.Evidence.Built checks => formal.model.checks_passed checks
-  | formal.model.Evidence.Verified checks => formal.model.checks_passed checks
-  | formal.model.Evidence.Optimistic =>
+  | formal.environment.model.evidence.Evidence.Built checks =>
+    formal.environment.model.evidence.checks_passed checks
+  | formal.environment.model.evidence.Evidence.Verified checks =>
+    formal.environment.model.evidence.checks_passed checks
+  | formal.environment.model.evidence.Evidence.Optimistic =>
     match mode with
-    | formal.model.Mode.Inline => ok false
-    | formal.model.Mode.Deferred =>
+    | formal.environment.model.evidence.Mode.Inline => ok false
+    | formal.environment.model.evidence.Mode.Deferred =>
       match vote with
-      | formal.model.ApplicationVote.Notarize => ok true
-      | formal.model.ApplicationVote.Finalize => ok false
-    | formal.model.Mode.Coded =>
+      | formal.environment.model.evidence.ApplicationVote.Notarize => ok true
+      | formal.environment.model.evidence.ApplicationVote.Finalize => ok false
+    | formal.environment.model.evidence.Mode.Coded =>
       match vote with
-      | formal.model.ApplicationVote.Notarize => ok true
-      | formal.model.ApplicationVote.Finalize => ok false
-  | formal.model.Evidence.DurableOnly =>
+      | formal.environment.model.evidence.ApplicationVote.Notarize => ok true
+      | formal.environment.model.evidence.ApplicationVote.Finalize => ok false
+  | formal.environment.model.evidence.Evidence.DurableOnly =>
     match mode with
-    | formal.model.Mode.Inline =>
+    | formal.environment.model.evidence.Mode.Inline =>
       match vote with
-      | formal.model.ApplicationVote.Notarize => ok false
-      | formal.model.ApplicationVote.Finalize => ok true
-    | formal.model.Mode.Deferred => ok false
-    | formal.model.Mode.Coded => ok false
+      | formal.environment.model.evidence.ApplicationVote.Notarize => ok false
+      | formal.environment.model.evidence.ApplicationVote.Finalize => ok true
+    | formal.environment.model.evidence.Mode.Deferred => ok false
+    | formal.environment.model.evidence.Mode.Coded => ok false
 
-/-- [tempo_verification_fresh_validity::formal::model::witness_vote]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 34:0-39:1 -/
-def formal.model.witness_vote
-  (mode : formal.model.Mode) : RustM formal.model.ApplicationVote := do
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::witness_vote]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 37:0-42:1 -/
+def formal.environment.model.evidence.witness_vote
+  (mode : formal.environment.model.evidence.Mode) :
+  RustM formal.environment.model.evidence.ApplicationVote
+  := do
   match mode with
-  | formal.model.Mode.Inline => ok formal.model.ApplicationVote.Notarize
-  | formal.model.Mode.Deferred => ok formal.model.ApplicationVote.Finalize
-  | formal.model.Mode.Coded => ok formal.model.ApplicationVote.Finalize
+  | formal.environment.model.evidence.Mode.Inline =>
+    ok formal.environment.model.evidence.ApplicationVote.Notarize
+  | formal.environment.model.evidence.Mode.Deferred =>
+    ok formal.environment.model.evidence.ApplicationVote.Finalize
+  | formal.environment.model.evidence.Mode.Coded =>
+    ok formal.environment.model.evidence.ApplicationVote.Finalize
 
 /-- [tempo_verification_fresh_validity::formal::claims::fresh_witness_has_passed_all_checks]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/claims.rs', lines 5:0-19:1 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 14:0-31:1 -/
 def formal.claims.fresh_witness_has_passed_all_checks
-  (mode : formal.model.Mode) (evidence : formal.model.Evidence) :
+  (input : formal.claims.inputs.FreshWitnessHasPassedAllChecks) :
   RustM Bool
   := do
-  let av ← formal.model.witness_vote mode
-  let b ← formal.model.honest_vote mode av evidence
+  let av ← formal.environment.model.evidence.witness_vote input.mode
+  let b ←
+    formal.environment.model.evidence.honest_vote input.mode av input.evidence
   if b
   then
-    match evidence with
-    | formal.model.Evidence.Built checks =>
+    match input.evidence with
+    | formal.environment.model.evidence.Evidence.Built checks =>
       if checks.parent_matches
       then
         if checks.context_matches
@@ -136,7 +145,7 @@ def formal.claims.fresh_witness_has_passed_all_checks
           else ok false
         else ok false
       else ok false
-    | formal.model.Evidence.Verified checks =>
+    | formal.environment.model.evidence.Evidence.Verified checks =>
       if checks.parent_matches
       then
         if checks.context_matches
@@ -149,38 +158,44 @@ def formal.claims.fresh_witness_has_passed_all_checks
           else ok false
         else ok false
       else ok false
-    | formal.model.Evidence.Optimistic => ok false
-    | formal.model.Evidence.DurableOnly => ok false
+    | formal.environment.model.evidence.Evidence.Optimistic => ok false
+    | formal.environment.model.evidence.Evidence.DurableOnly => ok false
   else ok true
 
 /-- [tempo_verification_fresh_validity::formal::claims::finalized_subject_is_valid]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/claims.rs', lines 24:0-51:1 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 37:0-65:1 -/
 def formal.claims.finalized_subject_is_valid
-  {T : Type _} (modelBindInst : formal.model.Bind T) (bind : T)
-  (mode : formal.model.Mode) (finalized : formal.model.Subject)
-  (receipt : formal.model.Receipt) :
+  {T : Type _} (environmentmodelevidenceBindInst :
+  formal.environment.model.evidence.Bind T) (bind : T)
+  (input : formal.claims.inputs.FinalizedSubjectIsValid) :
   RustM Bool
   := do
-  let av ← formal.model.witness_vote mode
-  let b ← formal.model.honest_vote mode av receipt.evidence
+  let av ← formal.environment.model.evidence.witness_vote input.mode
+  let b ←
+    formal.environment.model.evidence.honest_vote input.mode av
+      input.receipt.evidence
   if b
   then
-    if receipt.subject.parent != finalized.parent
+    if input.receipt.subject.parent != input.finalized.parent
     then ok true
     else
-      if receipt.subject.context != finalized.context
+      if input.receipt.subject.context != input.finalized.context
       then ok true
       else
-        let i ← modelBindInst.commitment bind receipt.subject.block
-        let i1 ← modelBindInst.commitment bind finalized.block
+        let i ←
+          environmentmodelevidenceBindInst.commitment bind
+            input.receipt.subject.block
+        let i1 ←
+          environmentmodelevidenceBindInst.commitment bind
+            input.finalized.block
         if i != i1
         then ok true
         else
-          if receipt.subject.block != finalized.block
+          if input.receipt.subject.block != input.finalized.block
           then ok (i = i1)
           else
-            match receipt.evidence with
-            | formal.model.Evidence.Built c =>
+            match input.receipt.evidence with
+            | formal.environment.model.evidence.Evidence.Built c =>
               if c.parent_matches
               then
                 if c.context_matches
@@ -193,7 +208,7 @@ def formal.claims.finalized_subject_is_valid
                   else ok false
                 else ok false
               else ok false
-            | formal.model.Evidence.Verified c =>
+            | formal.environment.model.evidence.Evidence.Verified c =>
               if c.parent_matches
               then
                 if c.context_matches
@@ -206,84 +221,16 @@ def formal.claims.finalized_subject_is_valid
                   else ok false
                 else ok false
               else ok false
-            | formal.model.Evidence.Optimistic => ok false
-            | formal.model.Evidence.DurableOnly => ok false
+            | formal.environment.model.evidence.Evidence.Optimistic => ok false
+            | formal.environment.model.evidence.Evidence.DurableOnly =>
+              ok false
   else ok true
 
-/-- [tempo_verification_fresh_validity::formal::model::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::model::Mode}::clone]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 5:9-5:14
-    Visibility: public -/
-def formal.model.Mode.Insts.CoreCloneClone.clone
-  (self : formal.model.Mode) : RustM formal.model.Mode := do
-  ok self
-
-/-- Trait implementation: [tempo_verification_fresh_validity::formal::model::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::model::Mode}]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 5:9-5:14 -/
-@[reducible]
-def formal.model.Mode.Insts.CoreCloneClone : core.clone.Clone formal.model.Mode
-  := {
-  clone := formal.model.Mode.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [tempo_verification_fresh_validity::formal::model::{impl core::marker::Copy for tempo_verification_fresh_validity::formal::model::Mode}]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 5:16-5:20 -/
-@[reducible]
-def formal.model.Mode.Insts.CoreMarkerCopy : core.marker.Copy formal.model.Mode
-  := {
-  cloneInst := formal.model.Mode.Insts.CoreCloneClone
-}
-
-/-- [tempo_verification_fresh_validity::formal::model::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::model::Checks}::clone]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 17:9-17:14
-    Visibility: public -/
-def formal.model.Checks.Insts.CoreCloneClone.clone
-  (self : formal.model.Checks) : RustM formal.model.Checks := do
-  ok self
-
-/-- Trait implementation: [tempo_verification_fresh_validity::formal::model::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::model::Checks}]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 17:9-17:14 -/
-@[reducible]
-def formal.model.Checks.Insts.CoreCloneClone : core.clone.Clone
-  formal.model.Checks := {
-  clone := formal.model.Checks.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [tempo_verification_fresh_validity::formal::model::{impl core::marker::Copy for tempo_verification_fresh_validity::formal::model::Checks}]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 17:16-17:20 -/
-@[reducible]
-def formal.model.Checks.Insts.CoreMarkerCopy : core.marker.Copy
-  formal.model.Checks := {
-  cloneInst := formal.model.Checks.Insts.CoreCloneClone
-}
-
-/-- [tempo_verification_fresh_validity::formal::model::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::model::Evidence}::clone]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 26:9-26:14
-    Visibility: public -/
-def formal.model.Evidence.Insts.CoreCloneClone.clone
-  (self : formal.model.Evidence) : RustM formal.model.Evidence := do
-  ok self
-
-/-- Trait implementation: [tempo_verification_fresh_validity::formal::model::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::model::Evidence}]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 26:9-26:14 -/
-@[reducible]
-def formal.model.Evidence.Insts.CoreCloneClone : core.clone.Clone
-  formal.model.Evidence := {
-  clone := formal.model.Evidence.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [tempo_verification_fresh_validity::formal::model::{impl core::marker::Copy for tempo_verification_fresh_validity::formal::model::Evidence}]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 26:16-26:20 -/
-@[reducible]
-def formal.model.Evidence.Insts.CoreMarkerCopy : core.marker.Copy
-  formal.model.Evidence := {
-  cloneInst := formal.model.Evidence.Insts.CoreCloneClone
-}
-
-/-- [tempo_verification_fresh_validity::composition::prior_share]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 80:0-83:1 -/
-def composition.prior_share
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::prior_share]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 81:0-84:1 -/
+def formal.environment.model.quorum.prior_share
   (receipt : Option
-  commonware_verification_simplex.formal.quorum_model.NotarizeReceipt)
+  commonware_verification_simplex.formal.environment.model.quorum.NotarizeReceipt)
   (subject : Std.U64) (admitted_at : Std.U64) :
   RustM Bool
   := do
@@ -296,10 +243,10 @@ def composition.prior_share
          else ok false
     else ok false
 
-/-- [tempo_verification_fresh_validity::composition::{tempo_verification_fresh_validity::composition::Review}::admitted]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 71:4-77:5 -/
-def composition.Review.admitted
-  (self : composition.Review) (f : Std.U32) (q : Std.U32) :
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::{tempo_verification_fresh_validity::formal::environment::model::quorum::Review}::admitted]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 72:4-78:5 -/
+def formal.environment.model.quorum.Review.admitted
+  (self : formal.environment.model.quorum.Review) (f : Std.U32) (q : Std.U32) :
   RustM (Option Bool)
   := do
   if self.shares >= q
@@ -308,11 +255,12 @@ def composition.Review.admitted
        else ok none
   else ok none
 
-/-- [tempo_verification_fresh_validity::composition::{tempo_verification_fresh_validity::composition::Review}::record]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 63:4-69:5 -/
-def composition.Review.record
-  (self : composition.Review) (faulty : Bool) (share : Bool) (witness : Bool) :
-  RustM composition.Review
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::{tempo_verification_fresh_validity::formal::environment::model::quorum::Review}::record]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 64:4-70:5 -/
+def formal.environment.model.quorum.Review.record
+  (self : formal.environment.model.quorum.Review) (faulty : Bool)
+  (share : Bool) (witness : Bool) :
+  RustM formal.environment.model.quorum.Review
   := do
   let i ← lift (UScalar.cast_fromBool .U32 share)
   let i1 ← lift (core.num.U32.saturating_add self.shares i)
@@ -322,16 +270,18 @@ def composition.Review.record
   then ok { shares := i1, faults := i3, witness := true }
   else ok { shares := i1, faults := i3, witness }
 
-/-- [tempo_verification_fresh_validity::composition::{tempo_verification_fresh_validity::composition::Review}::new]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 55:4-61:5 -/
-def composition.Review.new : RustM composition.Review := do
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::{tempo_verification_fresh_validity::formal::environment::model::quorum::Review}::new]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 56:4-62:5 -/
+def formal.environment.model.quorum.Review.new
+  : RustM formal.environment.model.quorum.Review := do
   ok { shares := 0#u32, faults := 0#u32, witness := false }
 
-/-- [tempo_verification_fresh_validity::composition::review_receipt]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 21:0-44:1 -/
-def composition.review_receipt
-  {T : Type _} (formalmodelBindInst : formal.model.Bind T)
-  (round : composition.Round) (receipts : Slice (Option formal.model.Receipt))
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::review_receipt]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 20:0-45:1 -/
+def formal.environment.model.quorum.review_receipt
+  {T : Type _} (evidenceBindInst : formal.environment.model.evidence.Bind T)
+  (round : formal.environment.model.quorum.Round)
+  (receipts : Slice (Option formal.environment.model.evidence.Receipt))
   (bind : T) (signer : Std.Usize) :
   RustM (Option Bool)
   := do
@@ -339,11 +289,13 @@ def composition.review_receipt
   match o with
   | none => ok none
   | some receipt =>
-    let av ← formal.model.witness_vote round.mode
-    let b ← formal.model.honest_vote round.mode av receipt.evidence
+    let av ← formal.environment.model.evidence.witness_vote round.mode
+    let b ←
+      formal.environment.model.evidence.honest_vote round.mode av
+        receipt.evidence
     if b
     then
-      let i ← formalmodelBindInst.commitment bind receipt.subject.block
+      let i ← evidenceBindInst.commitment bind receipt.subject.block
       if i != round.subject
       then ok none
       else
@@ -354,21 +306,25 @@ def composition.review_receipt
           then ok none
           else
             let b1 ←
-              formal.claims.finalized_subject_is_valid formalmodelBindInst bind
-                round.mode round.finalized receipt
+              formal.claims.finalized_subject_is_valid evidenceBindInst bind
+                { mode := round.mode, finalized := round.finalized, receipt }
             ok (some b1)
     else ok none
 
-/-- [tempo_verification_fresh_validity::composition::review_prior]: loop 0:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 99:4-118:1 -/
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::review_prior]: loop 0:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 100:4-119:1 -/
 @[rust_loop]
-def composition.review_prior_loop
-  {T : Type _} (formalmodelBindInst : formal.model.Bind T)
-  (round : composition.Round)
-  (members : Slice commonware_verification_simplex.formal.quorum_model.Member)
-  (receipts : Slice (Option formal.model.Receipt)) (bind : T)
-  (finalizer : commonware_verification_simplex.formal.quorum_model.Member)
-  (f : Std.U32) (q : Std.U32) (review : composition.Review) (i : Std.Usize) :
+def formal.environment.model.quorum.review_prior_loop
+  {T : Type _} (evidenceBindInst : formal.environment.model.evidence.Bind T)
+  (round : formal.environment.model.quorum.Round)
+  (members : Slice
+  commonware_verification_simplex.formal.environment.model.quorum.Member)
+  (receipts : Slice (Option formal.environment.model.evidence.Receipt))
+  (bind : T)
+  (finalizer :
+  commonware_verification_simplex.formal.environment.model.quorum.Member)
+  (f : Std.U32) (q : Std.U32) (review : formal.environment.model.quorum.Review)
+  (i : Std.Usize) :
   RustM (Option Bool)
   := do
   let i1 := Slice.len members
@@ -377,60 +333,73 @@ def composition.review_prior_loop
     let m ← Slice.index_usize members i
     let o ←
       alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (Option
-        commonware_verification_simplex.formal.quorum_model.NotarizeReceipt))
+        commonware_verification_simplex.formal.environment.model.quorum.NotarizeReceipt))
         finalizer.notarize_receipts i
     let share ←
-      composition.prior_share o round.subject finalizer.notarization_at
+      formal.environment.model.quorum.prior_share o round.subject
+        finalizer.notarization_at
     if share
     then
       if m.faulty
       then
-        let review1 ← composition.Review.record review m.faulty share false
+        let review1 ←
+          formal.environment.model.quorum.Review.record review m.faulty share
+            false
         let i2 ← i + 1#usize
-        composition.review_prior_loop formalmodelBindInst round members
-          receipts bind finalizer f q review1 i2
+        formal.environment.model.quorum.review_prior_loop evidenceBindInst
+          round members receipts bind finalizer f q review1 i2
       else
         let o1 ←
-          composition.review_receipt formalmodelBindInst round receipts bind i
+          formal.environment.model.quorum.review_receipt evidenceBindInst round
+            receipts bind i
         match o1 with
         | none => ok none
         | some witness =>
           let review1 ←
-            composition.Review.record review m.faulty share witness
+            formal.environment.model.quorum.Review.record review m.faulty share
+              witness
           let i2 ← i + 1#usize
-          composition.review_prior_loop formalmodelBindInst round members
-            receipts bind finalizer f q review1 i2
+          formal.environment.model.quorum.review_prior_loop evidenceBindInst
+            round members receipts bind finalizer f q review1 i2
     else
-      let review1 ← composition.Review.record review m.faulty share false
+      let review1 ←
+        formal.environment.model.quorum.Review.record review m.faulty share
+          false
       let i2 ← i + 1#usize
-      composition.review_prior_loop formalmodelBindInst round members receipts
-        bind finalizer f q review1 i2
-  else composition.Review.admitted review f q
+      formal.environment.model.quorum.review_prior_loop evidenceBindInst round
+        members receipts bind finalizer f q review1 i2
+  else formal.environment.model.quorum.Review.admitted review f q
 partial_fixpoint
 
-/-- [tempo_verification_fresh_validity::composition::review_prior]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 88:0-118:1 -/
-def composition.review_prior
-  {T : Type _} (formalmodelBindInst : formal.model.Bind T)
-  (round : composition.Round)
-  (members : Slice commonware_verification_simplex.formal.quorum_model.Member)
-  (receipts : Slice (Option formal.model.Receipt)) (bind : T)
-  (finalizer : commonware_verification_simplex.formal.quorum_model.Member)
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::review_prior]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 89:0-119:1 -/
+def formal.environment.model.quorum.review_prior
+  {T : Type _} (evidenceBindInst : formal.environment.model.evidence.Bind T)
+  (round : formal.environment.model.quorum.Round)
+  (members : Slice
+  commonware_verification_simplex.formal.environment.model.quorum.Member)
+  (receipts : Slice (Option formal.environment.model.evidence.Receipt))
+  (bind : T)
+  (finalizer :
+  commonware_verification_simplex.formal.environment.model.quorum.Member)
   (f : Std.U32) (q : Std.U32) :
   RustM (Option Bool)
   := do
-  let review ← composition.Review.new
-  composition.review_prior_loop formalmodelBindInst round members receipts bind
-    finalizer f q review 0#usize
+  let review ← formal.environment.model.quorum.Review.new
+  formal.environment.model.quorum.review_prior_loop evidenceBindInst round
+    members receipts bind finalizer f q review 0#usize
 
-/-- [tempo_verification_fresh_validity::composition::review_member]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 120:0-144:1 -/
-def composition.review_member
-  {T : Type _} (formalmodelBindInst : formal.model.Bind T)
-  (round : composition.Round)
-  (members : Slice commonware_verification_simplex.formal.quorum_model.Member)
-  (receipts : Slice (Option formal.model.Receipt)) (bind : T)
-  (member : commonware_verification_simplex.formal.quorum_model.Member)
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::review_member]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 121:0-145:1 -/
+def formal.environment.model.quorum.review_member
+  {T : Type _} (evidenceBindInst : formal.environment.model.evidence.Bind T)
+  (round : formal.environment.model.quorum.Round)
+  (members : Slice
+  commonware_verification_simplex.formal.environment.model.quorum.Member)
+  (receipts : Slice (Option formal.environment.model.evidence.Receipt))
+  (bind : T)
+  (member :
+  commonware_verification_simplex.formal.environment.model.quorum.Member)
   (signer : Std.Usize) (n : Std.U32) (f : Std.U32) (q : Std.U32) :
   RustM (Option Bool)
   := do
@@ -453,32 +422,35 @@ def composition.review_member
       then ok none
       else
         let b1 ←
-          commonware_verification_simplex.formal.quorum_model.admitted_before
+          commonware_verification_simplex.formal.environment.model.quorum.admitted_before
             { member with observed := o } round1.subject n q
         if b1
         then
           match round1.mode with
-          | formal.model.Mode.Inline =>
-            composition.review_prior formalmodelBindInst round1 members
-              receipts bind { member with observed := o } f q
-          | formal.model.Mode.Deferred =>
-            composition.review_receipt formalmodelBindInst round1 receipts bind
-              signer
-          | formal.model.Mode.Coded =>
-            composition.review_receipt formalmodelBindInst round1 receipts bind
-              signer
+          | formal.environment.model.evidence.Mode.Inline =>
+            formal.environment.model.quorum.review_prior evidenceBindInst
+              round1 members receipts bind { member with observed := o } f q
+          | formal.environment.model.evidence.Mode.Deferred =>
+            formal.environment.model.quorum.review_receipt evidenceBindInst
+              round1 receipts bind signer
+          | formal.environment.model.evidence.Mode.Coded =>
+            formal.environment.model.quorum.review_receipt evidenceBindInst
+              round1 receipts bind signer
         else ok none
     else ok none
   else ok none
 
-/-- [tempo_verification_fresh_validity::composition::review_finalize_share]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 146:0-168:1 -/
-def composition.review_finalize_share
-  {T : Type _} (formalmodelBindInst : formal.model.Bind T)
-  (round : composition.Round)
-  (members : Slice commonware_verification_simplex.formal.quorum_model.Member)
-  (receipts : Slice (Option formal.model.Receipt)) (bind : T)
-  (member : commonware_verification_simplex.formal.quorum_model.Member)
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::review_finalize_share]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 147:0-169:1 -/
+def formal.environment.model.quorum.review_finalize_share
+  {T : Type _} (evidenceBindInst : formal.environment.model.evidence.Bind T)
+  (round : formal.environment.model.quorum.Round)
+  (members : Slice
+  commonware_verification_simplex.formal.environment.model.quorum.Member)
+  (receipts : Slice (Option formal.environment.model.evidence.Receipt))
+  (bind : T)
+  (member :
+  commonware_verification_simplex.formal.environment.model.quorum.Member)
   (signer : Std.Usize) (share : Bool) (n : Std.U32) (f : Std.U32) (q : Std.U32)
   :
   RustM (Option Bool)
@@ -490,22 +462,24 @@ def composition.review_finalize_share
       if member.faulty
       then ok (some false)
       else
-        composition.review_member formalmodelBindInst round members receipts
-          bind member signer n f q
+        formal.environment.model.quorum.review_member evidenceBindInst round
+          members receipts bind member signer n f q
     else ok none
   else ok (some false)
 
-/-- [tempo_verification_fresh_validity::composition::review_finalization]: loop 0:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 192:4-205:1 -/
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::review_finalization]: loop 0:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 193:4-206:1 -/
 @[rust_loop]
-def composition.review_finalization_loop
-  {T : Type _} (formalmodelBindInst : formal.model.Bind T)
-  (m : formal.model.Mode) (i : Std.U64) (i1 : Std.U64) (i2 : Std.U64)
-  (i3 : Std.U64)
-  (members : Slice commonware_verification_simplex.formal.quorum_model.Member)
-  (finalizers : Slice Bool) (receipts : Slice (Option formal.model.Receipt))
+def formal.environment.model.quorum.review_finalization_loop
+  {T : Type _} (evidenceBindInst : formal.environment.model.evidence.Bind T)
+  (m : formal.environment.model.evidence.Mode) (i : Std.U64) (i1 : Std.U64)
+  (i2 : Std.U64) (i3 : Std.U64)
+  (members : Slice
+  commonware_verification_simplex.formal.environment.model.quorum.Member)
+  (finalizers : Slice Bool)
+  (receipts : Slice (Option formal.environment.model.evidence.Receipt))
   (bind : T) (n : Std.U32) (f : Std.U32) (q : Std.U32)
-  (review : composition.Review) (i4 : Std.Usize) :
+  (review : formal.environment.model.quorum.Review) (i4 : Std.Usize) :
   RustM (Option Bool)
   := do
   let i5 := Slice.len members
@@ -514,7 +488,7 @@ def composition.review_finalization_loop
     let member ← Slice.index_usize members i4
     let share ← Slice.index_usize finalizers i4
     let o ←
-      composition.review_finalize_share formalmodelBindInst
+      formal.environment.model.quorum.review_finalize_share evidenceBindInst
         {
           mode := m,
           subject := i,
@@ -524,20 +498,23 @@ def composition.review_finalization_loop
     | none => ok none
     | some witness =>
       let review1 ←
-        composition.Review.record review member.faulty share witness
+        formal.environment.model.quorum.Review.record review member.faulty
+          share witness
       let i6 ← i4 + 1#usize
-      composition.review_finalization_loop formalmodelBindInst m i i1 i2 i3
-        members finalizers receipts bind n f q review1 i6
-  else composition.Review.admitted review f q
+      formal.environment.model.quorum.review_finalization_loop evidenceBindInst
+        m i i1 i2 i3 members finalizers receipts bind n f q review1 i6
+  else formal.environment.model.quorum.Review.admitted review f q
 partial_fixpoint
 
-/-- [tempo_verification_fresh_validity::composition::review_finalization]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 172:0-205:1 -/
-def composition.review_finalization
-  {T : Type _} (formalmodelBindInst : formal.model.Bind T)
-  (round : composition.Round)
-  (members : Slice commonware_verification_simplex.formal.quorum_model.Member)
-  (finalizers : Slice Bool) (receipts : Slice (Option formal.model.Receipt))
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::review_finalization]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 173:0-206:1 -/
+def formal.environment.model.quorum.review_finalization
+  {T : Type _} (evidenceBindInst : formal.environment.model.evidence.Bind T)
+  (round : formal.environment.model.quorum.Round)
+  (members : Slice
+  commonware_verification_simplex.formal.environment.model.quorum.Member)
+  (finalizers : Slice Bool)
+  (receipts : Slice (Option formal.environment.model.evidence.Receipt))
   (bind : T) (n : Std.U32) :
   RustM (Option Bool)
   := do
@@ -559,32 +536,33 @@ def composition.review_finalization
         if i4 != i5
         then ok none
         else
-          let i6 ← formalmodelBindInst.commitment bind round.finalized.block
+          let i6 ← evidenceBindInst.commitment bind round.finalized.block
           if i6 != round.subject
           then ok none
           else
             let f ←
               commonware_verification_simplex.threshold.max_faults_3f1 n
             let q ← commonware_verification_simplex.threshold.quorum_size n f
-            let review ← composition.Review.new
-            composition.review_finalization_loop formalmodelBindInst
-              round.mode round.subject round.finalized.block
+            let review ← formal.environment.model.quorum.Review.new
+            formal.environment.model.quorum.review_finalization_loop
+              evidenceBindInst round.mode round.subject round.finalized.block
               round.finalized.parent round.finalized.context members finalizers
               receipts bind n f q review 0#usize
 
-/-- [tempo_verification_fresh_validity::certified_claims::certified_application_witness]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/certified_claims.rs', lines 13:0-25:1 -/
-def certified_claims.certified_application_witness
-  {T : Type _} (formalmodelBindInst : formal.model.Bind T)
-  (round : composition.Round)
-  (members : Slice commonware_verification_simplex.formal.quorum_model.Member)
-  (finalizers : Slice Bool) (receipts : Slice (Option formal.model.Receipt))
-  (bind : T) (n : Std.U32) :
+/-- [tempo_verification_fresh_validity::formal::claims::certified_application_witness]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 71:0-86:1 -/
+def formal.claims.certified_application_witness
+  {T : Type _} (environmentmodelevidenceBindInst :
+  formal.environment.model.evidence.Bind T) (bind : T)
+  (input : formal.claims.inputs.CertifiedApplicationWitness) :
   RustM Bool
   := do
+  let s := alloc.vec.Vec.deref input.members
+  let s1 := alloc.vec.Vec.deref input.finalizers
+  let s2 := alloc.vec.Vec.deref input.receipts
   let o ←
-    composition.review_finalization formalmodelBindInst round members
-      finalizers receipts bind n
+    formal.environment.model.quorum.review_finalization
+      environmentmodelevidenceBindInst input.round s s1 s2 bind input.n
   let b ←
     match o with
     | none => ok false
@@ -592,5 +570,131 @@ def certified_claims.certified_application_witness
                  then ok false
                  else ok true
   ok (¬ b)
+
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Mode}::clone]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 5:9-5:14
+    Visibility: public -/
+def formal.environment.model.evidence.Mode.Insts.CoreCloneClone.clone
+  (self : formal.environment.model.evidence.Mode) :
+  RustM formal.environment.model.evidence.Mode
+  := do
+  ok self
+
+/-- Trait implementation: [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Mode}]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 5:9-5:14 -/
+@[reducible]
+def formal.environment.model.evidence.Mode.Insts.CoreCloneClone :
+  core.clone.Clone formal.environment.model.evidence.Mode := {
+  clone := formal.environment.model.evidence.Mode.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::marker::Copy for tempo_verification_fresh_validity::formal::environment::model::evidence::Mode}]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 5:16-5:20 -/
+@[reducible]
+def formal.environment.model.evidence.Mode.Insts.CoreMarkerCopy :
+  core.marker.Copy formal.environment.model.evidence.Mode := {
+  cloneInst := formal.environment.model.evidence.Mode.Insts.CoreCloneClone
+}
+
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Checks}::clone]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 18:9-18:14
+    Visibility: public -/
+def formal.environment.model.evidence.Checks.Insts.CoreCloneClone.clone
+  (self : formal.environment.model.evidence.Checks) :
+  RustM formal.environment.model.evidence.Checks
+  := do
+  ok self
+
+/-- Trait implementation: [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Checks}]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 18:9-18:14 -/
+@[reducible]
+def formal.environment.model.evidence.Checks.Insts.CoreCloneClone :
+  core.clone.Clone formal.environment.model.evidence.Checks := {
+  clone := formal.environment.model.evidence.Checks.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::marker::Copy for tempo_verification_fresh_validity::formal::environment::model::evidence::Checks}]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 18:16-18:20 -/
+@[reducible]
+def formal.environment.model.evidence.Checks.Insts.CoreMarkerCopy :
+  core.marker.Copy formal.environment.model.evidence.Checks := {
+  cloneInst := formal.environment.model.evidence.Checks.Insts.CoreCloneClone
+}
+
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Evidence}::clone]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 28:9-28:14
+    Visibility: public -/
+def formal.environment.model.evidence.Evidence.Insts.CoreCloneClone.clone
+  (self : formal.environment.model.evidence.Evidence) :
+  RustM formal.environment.model.evidence.Evidence
+  := do
+  ok self
+
+/-- Trait implementation: [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Evidence}]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 28:9-28:14 -/
+@[reducible]
+def formal.environment.model.evidence.Evidence.Insts.CoreCloneClone :
+  core.clone.Clone formal.environment.model.evidence.Evidence := {
+  clone :=
+    formal.environment.model.evidence.Evidence.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::marker::Copy for tempo_verification_fresh_validity::formal::environment::model::evidence::Evidence}]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 28:16-28:20 -/
+@[reducible]
+def formal.environment.model.evidence.Evidence.Insts.CoreMarkerCopy :
+  core.marker.Copy formal.environment.model.evidence.Evidence := {
+  cloneInst := formal.environment.model.evidence.Evidence.Insts.CoreCloneClone
+}
+
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Subject}::clone]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 75:9-75:14
+    Visibility: public -/
+def formal.environment.model.evidence.Subject.Insts.CoreCloneClone.clone
+  (self : formal.environment.model.evidence.Subject) :
+  RustM formal.environment.model.evidence.Subject
+  := do
+  ok self
+
+/-- Trait implementation: [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Subject}]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 75:9-75:14 -/
+@[reducible]
+def formal.environment.model.evidence.Subject.Insts.CoreCloneClone :
+  core.clone.Clone formal.environment.model.evidence.Subject := {
+  clone := formal.environment.model.evidence.Subject.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::marker::Copy for tempo_verification_fresh_validity::formal::environment::model::evidence::Subject}]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 75:16-75:20 -/
+@[reducible]
+def formal.environment.model.evidence.Subject.Insts.CoreMarkerCopy :
+  core.marker.Copy formal.environment.model.evidence.Subject := {
+  cloneInst := formal.environment.model.evidence.Subject.Insts.CoreCloneClone
+}
+
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Receipt}::clone]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 84:9-84:14
+    Visibility: public -/
+def formal.environment.model.evidence.Receipt.Insts.CoreCloneClone.clone
+  (self : formal.environment.model.evidence.Receipt) :
+  RustM formal.environment.model.evidence.Receipt
+  := do
+  ok self
+
+/-- Trait implementation: [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Receipt}]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 84:9-84:14 -/
+@[reducible]
+def formal.environment.model.evidence.Receipt.Insts.CoreCloneClone :
+  core.clone.Clone formal.environment.model.evidence.Receipt := {
+  clone := formal.environment.model.evidence.Receipt.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::marker::Copy for tempo_verification_fresh_validity::formal::environment::model::evidence::Receipt}]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 84:16-84:20 -/
+@[reducible]
+def formal.environment.model.evidence.Receipt.Insts.CoreMarkerCopy :
+  core.marker.Copy formal.environment.model.evidence.Receipt := {
+  cloneInst := formal.environment.model.evidence.Receipt.Insts.CoreCloneClone
+}
 
 end tempo_verification_fresh_validity

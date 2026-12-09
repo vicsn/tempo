@@ -5,18 +5,22 @@ edition = "2024"
 publish = false
 
 [lib]
-path = "../../crates/consensus/src/consensus/application/validity/formal/extract.rs"
+path = "../../crates/consensus/src/consensus/application/validity/formal_extraction.rs"
 
 [workspace]
 
+[features]
+arbitrary = ["dep:arbitrary", "commonware-verification-simplex/arbitrary"]
+
 [dependencies]
+arbitrary = { version = "1.4", features = ["derive"], optional = true }
 commonware-verification-simplex = { path = "../../../monorepo-simplex-auditable/verification/simplex" }
 
 [package.metadata.charon]
 include = [
-    "commonware_verification_simplex::formal::quorum_model::Member",
-    "commonware_verification_simplex::formal::quorum_model::NotarizeReceipt",
-    "commonware_verification_simplex::formal::replay::model::Crash",
-    "commonware_verification_simplex::formal::quorum_model::admitted_before",
+    "commonware_verification_simplex::formal::environment::model::quorum::Member",
+    "commonware_verification_simplex::formal::environment::model::quorum::NotarizeReceipt",
+    "commonware_verification_simplex::formal::environment::model::replay::Crash",
+    "commonware_verification_simplex::formal::environment::model::quorum::admitted_before",
     "commonware_verification_simplex::threshold::*",
 ]

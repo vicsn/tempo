@@ -1,9 +1,13 @@
-//! The counting argument for shard evidence at a fresh coded notarization.
+//! Executable claims and their modeled environment.
 
-#[path = "formal/assumptions.rs"]
-mod assumptions;
 #[path = "formal/claims.rs"]
 mod claims;
+#[path = "formal/environment.rs"]
+mod environment;
+
+#[cfg(feature = "arbitrary")]
+#[path = "formal/fuzz.rs"]
+pub mod fuzz;
 
 #[cfg(test)]
 #[path = "formal/tests.rs"]

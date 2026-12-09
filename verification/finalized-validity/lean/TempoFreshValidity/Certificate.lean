@@ -1,48 +1,54 @@
 import CommonwareSimplex.Quorum
-import TempoFreshValidity.Holds
+import TempoFreshValidity.Witness
+
+/-! # Fresh certificate corollary
+
+Connects Commonware certificate attribution with a specific Tempo application observation.
+Checked; nothing here is trusted.
+-/
 
 open Aeneas Aeneas.Std Result
 open commonware_verification_simplex
-open commonware_verification_simplex.formal
+open commonware_verification_simplex.formal.environment.model
 
 namespace TempoFreshValidity
 
 /-- An honest finalize share is issued only after the member's separately
 attributed prior notarization and the finalization subject agree. -/
-private theorem prior_witness (m : quorum_model.Member) (id : U64) (n q : U32)
+private theorem prior_witness (m : quorum.Member) (id : U64) (n q : U32)
     (honest : m.faulty = false)
-    (vote : quorum_model.supports m (.MatchingNotarization id n q) = ok (true,true)) :
-    quorum_model.has_witness m (.MatchingNotarization id n q) = ok true := by
+    (vote : quorum.supports m (.MatchingNotarization id n q) = ok (true,true)) :
+    quorum.has_witness m (.MatchingNotarization id n q) = ok true := by
   cases hn : m.observed with
   | none =>
-    cases hl : m.left <;> simp [quorum_model.supports, honest, hl, hn] at vote
+    cases hl : m.left <;> simp [quorum.supports, honest, hl, hn] at vote
   | some obs =>
     obtain ⟨prior, ep⟩ := CommonwareSimplex.CertificateProof.prior_total m obs n q
     obtain ⟨witness, ew⟩ := CommonwareSimplex.CertificateProof.prior_total m id n q
     cases hl : m.left <;> cases hc : m.certified <;>
       by_cases same : obs = id <;> cases prior <;> cases witness <;>
-      simp_all [quorum_model.supports, quorum_model.has_witness, slot_core.Slot.new,
+      simp_all [quorum.supports, quorum.has_witness, slot_core.Slot.new,
         slot_core.Slot.update_certificate, slot_core.Slot.finalize_candidate,
         slot_core.Slot.has_unequivocated_proposal, signing.Signing.new,
         signing.Signing.reserve_finalize, signing.Decision.is_pending, core.option.Option.is_some] <;>
-      simp_all [quorum_model.admitted_before]
+      simp_all [quorum.admitted_before]
 
 -- The executable search checks this equivalent form of the pinned Commonware
 -- decision. In a matching query the fresh local slot contains only the
 -- observed certification subject, and its finalize decision is initially free.
-theorem honest_matching_admission (m : quorum_model.Member) (subject : U64) (n q : U32)
+theorem honest_matching_admission (m : quorum.Member) (subject : U64) (n q : U32)
     (honest : m.faulty = false) :
-    quorum_model.supports m (.MatchingNotarization subject n q) = ok (true, true) ↔
+    quorum.supports m (.MatchingNotarization subject n q) = ok (true, true) ↔
     m.left = true ∧ m.certified = true ∧ m.observed = some subject ∧
-      quorum_model.admitted_before m subject n q = ok true := by
+      quorum.admitted_before m subject n q = ok true := by
   cases o : m.observed with
   | none =>
-    cases hl : m.left <;> simp [quorum_model.supports, honest, hl, o]
+    cases hl : m.left <;> simp [quorum.supports, honest, hl, o]
   | some observed =>
     obtain ⟨prior, ep⟩ := CommonwareSimplex.CertificateProof.prior_total m observed n q
     cases hl : m.left <;> cases hc : m.certified <;> cases prior <;>
       by_cases hs : observed = subject <;>
-      simp_all [quorum_model.supports, slot_core.Slot.new,
+      simp_all [quorum.supports, slot_core.Slot.new,
         slot_core.Slot.update_certificate, slot_core.Slot.finalize_candidate,
         slot_core.Slot.has_unequivocated_proposal, signing.Signing.new,
         signing.Signing.reserve_finalize, signing.Decision.is_pending, core.option.Option.is_some]
@@ -50,7 +56,7 @@ theorem honest_matching_admission (m : quorum_model.Member) (subject : U64) (n q
 end TempoFreshValidity
 
 open tempo_verification_fresh_validity.formal
-open tempo_verification_fresh_validity.formal.model
+open tempo_verification_fresh_validity.formal.environment.model.evidence
 
 namespace TempoFreshValidity
 
@@ -59,7 +65,7 @@ private theorem honest_evidence (mode : Mode) (e : Evidence)
     ∃ c, (e = .Built c ∨ e = .Verified c) ∧ c.parent_matches = true ∧
       c.context_matches = true ∧ c.header_passed = true ∧
       c.execution_passed = true ∧ c.boundary_passed = true := by
-  have checked := claims.fresh_witness_has_passed_all_checks.holds mode e
+  have checked := claims.proofs.fresh_witness_has_passed_all_checks_true ⟨mode, e⟩
   cases mode <;> cases e <;>
     simp [claims.fresh_witness_has_passed_all_checks, witness_vote, honest_vote] at checked valid ⊢
   all_goals simp_all
@@ -69,7 +75,7 @@ private theorem honest_evidence (mode : Mode) (e : Evidence)
 certified proposal. Inline uses an honest share of its prior notarization.
 Deferred and coded use the successful certification of the finalize signer. -/
 theorem certified_application_witness
-    (ms : Slice quorum_model.Member) (subject : U64) (n f q : U32)
+    (ms : Slice quorum.Member) (subject : U64) (n f q : U32)
     (num : 0 < n.val) (size : ms.length = n.val)
     (faults : threshold.max_faults_3f1 n = ok f)
     (quorumSize : threshold.quorum_size n f = ok q)
@@ -77,19 +83,19 @@ theorem certified_application_witness
     (budget : byzantine.card ≤ f.val)
     (shares : ∀ j ∈ finalizers, ∃ m, ms.index_usize j = ok m ∧
       (m.faulty = true ↔ j ∈ byzantine) ∧
-      quorum_model.supports m (.MatchingNotarization subject n q) = ok (true,true))
+      quorum.supports m (.MatchingNotarization subject n q) = ok (true,true))
     (mode : Mode) (finalized : Subject) (receipt : Usize → Receipt)
     {T : Type} (B : Bind T) (binding : T)
     (certificate : B.commitment binding finalized.block = ok subject)
-    (notarizers : quorum_model.Member → Finset Usize)
-    (attribution : ∀ m, quorum_model.has_witness m (.MatchingNotarization subject n q) = ok true →
+    (notarizers : quorum.Member → Finset Usize)
+    (attribution : ∀ m, quorum.has_witness m (.MatchingNotarization subject n q) = ok true →
       q.val ≤ (notarizers m).card)
     (prior : ∀ m i, i ∈ notarizers m → ∃ r,
       m.notarize_receipts.val[i.val]? = some (some r) ∧ r.subject = subject ∧
       r.issued_at < m.notarization_at)
     (application : ∀ j i m, ms.index_usize j = ok m → m.faulty = false →
-      quorum_model.supports m (.MatchingNotarization subject n q) = ok (true,true) →
-      quorum_model.has_witness m (.MatchingNotarization subject n q) = ok true →
+      quorum.supports m (.MatchingNotarization subject n q) = ok (true,true) →
+      quorum.has_witness m (.MatchingNotarization subject n q) = ok true →
       (match mode with
        | .Inline => i ∉ byzantine ∧ ∃ r, m.notarize_receipts.val[i.val]? = some (some r) ∧
                      r.subject = subject ∧ r.issued_at < m.notarization_at

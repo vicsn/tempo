@@ -1,9 +1,14 @@
-//! Extraction entry point for follower finality.
-
-#[path = "rules.rs"]
-mod rules;
+//! Executable claims and their modeled environment.
 
 #[path = "formal/claims.rs"]
-pub mod claims;
-#[path = "formal/model.rs"]
-mod model;
+mod claims;
+#[path = "formal/environment.rs"]
+mod environment;
+
+#[cfg(feature = "arbitrary")]
+#[path = "formal/fuzz.rs"]
+pub mod fuzz;
+
+#[cfg(test)]
+#[path = "formal/tests.rs"]
+mod tests;

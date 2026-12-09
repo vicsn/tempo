@@ -22,73 +22,109 @@ set_option maxRecDepth 2048
 namespace tempo_verification_fresh_validity
 
 /-- [tempo_verification_fresh_validity::validity::CheckedHeader]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../../validity.rs', lines 9:0-9:38 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 9:0-9:38 -/
 @[reducible]
 def validity.CheckedHeader (T : Type _) := T
 
-/-- [tempo_verification_fresh_validity::formal::model::Checks]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 18:0-24:1 -/
-structure formal.model.Checks where
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::Checks]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 20:0-26:1
+    Visibility: public -/
+structure formal.environment.model.evidence.Checks where
   parent_matches : Bool
   context_matches : Bool
   header_passed : Bool
   execution_passed : Bool
   boundary_passed : Bool
 
-/-- [tempo_verification_fresh_validity::formal::model::Evidence]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 27:0-32:1 -/
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::Evidence]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 30:0-35:1
+    Visibility: public -/
 @[discriminant isize]
-inductive formal.model.Evidence where
-| Built : formal.model.Checks → formal.model.Evidence
-| Verified : formal.model.Checks → formal.model.Evidence
-| Optimistic : formal.model.Evidence
-| DurableOnly : formal.model.Evidence
+inductive formal.environment.model.evidence.Evidence where
+| Built :
+  formal.environment.model.evidence.Checks →
+  formal.environment.model.evidence.Evidence
+| Verified :
+  formal.environment.model.evidence.Checks →
+  formal.environment.model.evidence.Evidence
+| Optimistic : formal.environment.model.evidence.Evidence
+| DurableOnly : formal.environment.model.evidence.Evidence
 
-/-- [tempo_verification_fresh_validity::formal::model::ApplicationVote]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 12:0-15:1 -/
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::Mode]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 7:0-11:1
+    Visibility: public -/
 @[discriminant isize]
-inductive formal.model.ApplicationVote where
-| Notarize : formal.model.ApplicationVote
-| Finalize : formal.model.ApplicationVote
+inductive formal.environment.model.evidence.Mode where
+| Inline : formal.environment.model.evidence.Mode
+| Deferred : formal.environment.model.evidence.Mode
+| Coded : formal.environment.model.evidence.Mode
 
-/-- [tempo_verification_fresh_validity::formal::model::Mode]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 6:0-10:1 -/
-@[discriminant isize]
-inductive formal.model.Mode where
-| Inline : formal.model.Mode
-| Deferred : formal.model.Mode
-| Coded : formal.model.Mode
+/-- [tempo_verification_fresh_validity::formal::claims::inputs::FreshWitnessHasPassedAllChecks]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 11:0-14:1
+    Visibility: public -/
+structure formal.claims.inputs.FreshWitnessHasPassedAllChecks where
+  mode : formal.environment.model.evidence.Mode
+  evidence : formal.environment.model.evidence.Evidence
 
-/-- Trait declaration: [tempo_verification_fresh_validity::formal::model::Bind]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 88:0-90:1 -/
-structure formal.model.Bind (Self : Type _) where
-  commitment : Self → Std.U64 → RustM Std.U64
-
-/-- [tempo_verification_fresh_validity::formal::model::Subject]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 73:0-77:1 -/
-structure formal.model.Subject where
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::Subject]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 78:0-82:1
+    Visibility: public -/
+structure formal.environment.model.evidence.Subject where
   block : Std.U64
   parent : Std.U64
   context : Std.U64
 
-/-- [tempo_verification_fresh_validity::formal::model::Receipt]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/../formal/model.rs', lines 81:0-84:1 -/
-structure formal.model.Receipt where
-  subject : formal.model.Subject
-  evidence : formal.model.Evidence
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::Receipt]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 88:0-91:1
+    Visibility: public -/
+structure formal.environment.model.evidence.Receipt where
+  subject : formal.environment.model.evidence.Subject
+  evidence : formal.environment.model.evidence.Evidence
 
-/-- [tempo_verification_fresh_validity::composition::Review]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 48:0-52:1 -/
-structure composition.Review where
+/-- [tempo_verification_fresh_validity::formal::claims::inputs::FinalizedSubjectIsValid]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 17:0-21:1
+    Visibility: public -/
+structure formal.claims.inputs.FinalizedSubjectIsValid where
+  mode : formal.environment.model.evidence.Mode
+  finalized : formal.environment.model.evidence.Subject
+  receipt : formal.environment.model.evidence.Receipt
+
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::Round]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 14:0-18:1
+    Visibility: public -/
+structure formal.environment.model.quorum.Round where
+  mode : formal.environment.model.evidence.Mode
+  subject : Std.U64
+  finalized : formal.environment.model.evidence.Subject
+
+/-- [tempo_verification_fresh_validity::formal::claims::inputs::CertifiedApplicationWitness]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 24:0-30:1
+    Visibility: public -/
+structure formal.claims.inputs.CertifiedApplicationWitness where
+  round : formal.environment.model.quorum.Round
+  members : alloc.vec.Vec
+    commonware_verification_simplex.formal.environment.model.quorum.Member
+  finalizers : alloc.vec.Vec Bool
+  receipts : alloc.vec.Vec (Option formal.environment.model.evidence.Receipt)
+  n : Std.U32
+
+/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::ApplicationVote]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 13:0-16:1 -/
+@[discriminant isize]
+inductive formal.environment.model.evidence.ApplicationVote where
+| Notarize : formal.environment.model.evidence.ApplicationVote
+| Finalize : formal.environment.model.evidence.ApplicationVote
+
+/-- Trait declaration: [tempo_verification_fresh_validity::formal::environment::model::evidence::Bind]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 95:0-97:1 -/
+structure formal.environment.model.evidence.Bind (Self : Type _) where
+  commitment : Self → Std.U64 → RustM Std.U64
+
+/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::Review]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 49:0-53:1 -/
+structure formal.environment.model.quorum.Review where
   shares : Std.U32
   faults : Std.U32
   witness : Bool
-
-/-- [tempo_verification_fresh_validity::composition::Round]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/composition.rs', lines 15:0-19:1 -/
-structure composition.Round where
-  mode : formal.model.Mode
-  subject : Std.U64
-  finalized : formal.model.Subject
 
 end tempo_verification_fresh_validity

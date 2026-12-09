@@ -21,31 +21,60 @@ set_option maxRecDepth 2048
 
 namespace tempo_verification_notarization
 
-/-- [tempo_verification_notarization::formal::assumptions::Counts]
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/assumptions.rs', lines 5:0-11:1 -/
-structure formal.assumptions.Counts where
+/-- [tempo_verification_notarization::formal::environment::model::Counts]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 7:0-13:1 -/
+structure formal.environment.model.Counts where
   participants : Std.Usize
   signers : Std.Usize
   byzantine_signers : Std.Usize
   peer_shard_checks : Std.Usize
   proposer_encoded : Bool
 
-/-- [tempo_verification_notarization::formal::assumptions::Member]
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/assumptions.rs', lines 31:0-36:1 -/
-structure formal.assumptions.Member where
+/-- [tempo_verification_notarization::formal::claims::inputs::FreshNotarizationHasAssignedShardEvidence]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims/inputs.rs', lines 6:0-8:1
+    Visibility: public -/
+structure formal.claims.inputs.FreshNotarizationHasAssignedShardEvidence where
+  counts : formal.environment.model.Counts
+
+/-- [tempo_verification_notarization::formal::environment::model::Member]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 35:0-40:1 -/
+structure formal.environment.model.Member where
   voted_for : Option Std.U64
   byzantine : Bool
   checked : Option (Std.U64 × Std.Usize)
   encoded : Option Std.U64
 
-/-- [tempo_verification_notarization::formal::assumptions::Evidence]
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/../formal/assumptions.rs', lines 38:0-44:1 -/
+/-- [tempo_verification_notarization::formal::claims::inputs::AssignedShardMatchesVote]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims/inputs.rs', lines 11:0-16:1
+    Visibility: public -/
+structure formal.claims.inputs.AssignedShardMatchesVote where
+  member : formal.environment.model.Member
+  index : Std.Usize
+  proposer : Std.Usize
+  commitment : Std.U64
+
+/-- [tempo_verification_notarization::formal::claims::inputs::CountedQuorumHasShards]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims/inputs.rs', lines 19:0-21:1
+    Visibility: public -/
+structure formal.claims.inputs.CountedQuorumHasShards where
+  c : formal.environment.model.Counts
+
+/-- [tempo_verification_notarization::formal::claims::inputs::AuthenticatedRosterHasShards]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims/inputs.rs', lines 24:0-28:1
+    Visibility: public -/
+structure formal.claims.inputs.AuthenticatedRosterHasShards where
+  members : alloc.vec.Vec formal.environment.model.Member
+  proposer : Std.Usize
+  commitment : Std.U64
+
+/-- [tempo_verification_notarization::formal::environment::model::Evidence]
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/environment/model.rs', lines 42:0-48:1 -/
 @[discriminant isize]
-inductive formal.assumptions.Evidence where
-| Absent : formal.assumptions.Evidence
-| Invalid : formal.assumptions.Evidence
-| Byzantine : formal.assumptions.Evidence
-| Checked : formal.assumptions.Evidence
-| Encoded : formal.assumptions.Evidence
+inductive formal.environment.model.Evidence where
+| Absent : formal.environment.model.Evidence
+| Invalid : formal.environment.model.Evidence
+| Byzantine : formal.environment.model.Evidence
+| Checked : formal.environment.model.Evidence
+| Encoded : formal.environment.model.Evidence
 
 end tempo_verification_notarization

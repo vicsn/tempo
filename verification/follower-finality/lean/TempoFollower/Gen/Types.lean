@@ -21,6 +21,60 @@ set_option maxRecDepth 2048
 
 namespace tempo_verification_follower
 
+/-- [tempo_verification_follower::formal::claims::inputs::BindsFinality]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims/inputs.rs', lines 6:0-14:1
+    Visibility: public -/
+structure formal.claims.inputs.BindsFinality where
+  body_valid : Bool
+  digest_matches : Bool
+  block_epoch : Option Std.U64
+  certificate_epoch : Std.U64
+  registered_signature_valid : Option Bool
+  fallback_from_epoch : Std.U64
+  fallback_signature_valid : Bool
+
+/-- [tempo_verification_follower::formal::claims::inputs::BindsBoundary]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims/inputs.rs', lines 17:0-24:1
+    Visibility: public -/
+structure formal.claims.inputs.BindsBoundary where
+  accepted_tip : Bool
+  bound_to_tip : Bool
+  height : Std.U64
+  epoch_end : Std.U64
+  next_epoch : Std.U64
+  claimed : Std.U64
+
+/-- [tempo_verification_follower::formal::claims::inputs::RetiresFallbacks]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims/inputs.rs', lines 27:0-31:1
+    Visibility: public -/
+structure formal.claims.inputs.RetiresFallbacks where
+  fallback : Bool
+  scope : Std.U64
+  rotation : Std.U64
+
+/-- [tempo_verification_follower::formal::environment::model::Boundary]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 57:0-64:1
+    Visibility: public -/
+structure formal.environment.model.Boundary where
+  tip_valid : Bool
+  linked : Bool
+  height : Std.U64
+  epoch_end : Std.U64
+  next_epoch : Std.U64
+  outcome_epoch : Std.U64
+
+/-- [tempo_verification_follower::formal::claims::inputs::FinalityAfterBoundary]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims/inputs.rs', lines 34:0-42:1
+    Visibility: public -/
+structure formal.claims.inputs.FinalityAfterBoundary where
+  boundary : formal.environment.model.Boundary
+  cert_epoch : Std.U64
+  block_epoch : Option Std.U64
+  body_valid : Bool
+  digest_matches : Bool
+  boundary_key_valid : Bool
+  fallback_key_valid : Bool
+
 /-- [tempo_verification_follower::rules::Binding]
     Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 4:0-9:1 -/
 @[discriminant isize]
@@ -29,16 +83,5 @@ inductive rules.Binding where
 | DigestMismatch : rules.Binding
 | HeightOutOfRange : rules.Binding
 | EpochMismatch : Std.U64 → rules.Binding
-
-/-- [tempo_verification_follower::model::Boundary]
-    Source: '../../crates/consensus/src/finalization_verifier/formal/model.rs', lines 56:0-63:1
-    Visibility: public -/
-structure model.Boundary where
-  tip_valid : Bool
-  linked : Bool
-  height : Std.U64
-  epoch_end : Std.U64
-  next_epoch : Std.U64
-  outcome_epoch : Std.U64
 
 end tempo_verification_follower

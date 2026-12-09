@@ -1,10 +1,17 @@
-use super::assumptions::{Counts, admissible};
+#[path = "claims/inputs.rs"]
+pub(crate) mod inputs;
 
-/// A fresh notarization has at least a decoding threshold of honest assigned
-/// indices backed by peer shard checks or locally encoded proposer evidence,
-/// including at least a threshold minus one backed by peer shard checks alone.
-pub(crate) fn fresh_notarization_has_assigned_shard_evidence(counts: &Counts) -> bool {
-    if !admissible(counts) {
+use super::environment::model::{self, admissible};
+
+/// **An admissible count includes a decoding threshold of assigned indices.** (Safety.) An
+/// admissible `counts` has at least a decoding threshold of peer and local evidence, and at
+/// least threshold minus one peer checks. This accounts for the honest proposer without
+/// counting its local encoding as a peer check.
+pub(crate) fn fresh_notarization_has_assigned_shard_evidence(
+    input: &inputs::FreshNotarizationHasAssignedShardEvidence,
+) -> bool {
+    let inputs::FreshNotarizationHasAssignedShardEvidence { counts } = *input;
+    if !admissible(&counts) {
         return true;
     }
     let min_shards = (counts.participants - 1) / 3 + 1;
@@ -12,16 +19,18 @@ pub(crate) fn fresh_notarization_has_assigned_shard_evidence(counts: &Counts) ->
     counts.peer_shard_checks + local >= min_shards && counts.peer_shard_checks >= min_shards - 1
 }
 
-/// Each counted honest member has evidence for its own index and the same
-/// fresh commitment. Only the designated proposer may substitute local encoding.
-pub(crate) fn assigned_shard_matches_vote(
-    member: &super::assumptions::Member,
-    index: usize,
-    proposer: usize,
-    commitment: u64,
-) -> bool {
-    use super::assumptions::{Evidence, evidence};
-    match evidence(member, index, proposer, commitment) {
+/// **Each counted honest vote matches its assigned index and commitment.** (Safety.) A counted
+/// peer check binds the member index and commitment, and local encoding is available only for
+/// the designated proposer. The check excludes another slot or commitment from the count.
+pub(crate) fn assigned_shard_matches_vote(input: &inputs::AssignedShardMatchesVote) -> bool {
+    let inputs::AssignedShardMatchesVote {
+        member,
+        index,
+        proposer,
+        commitment,
+    } = *input;
+    use model::{Evidence, evidence};
+    match evidence(&member, index, proposer, commitment) {
         Evidence::Checked => {
             matches!(member.voted_for, Some(vote) if vote == commitment)
                 && !member.byzantine
@@ -37,9 +46,12 @@ pub(crate) fn assigned_shard_matches_vote(
     }
 }
 
-/// Count a quorum directly from its disjoint peer, proposer and Byzantine
-/// slots. Subtract the non-peer slots from the quorum before comparing.
-pub(crate) fn counted_quorum_has_shards(c: &Counts) -> bool {
+/// **The disjoint counts of a fresh quorum reach the decoding threshold.** (Safety.) For a
+/// supported committee and a bounded Byzantine count, enough counted peer slots to complete the
+/// quorum imply a decoding threshold including any local slot and at least threshold minus one
+/// peer checks.
+pub(crate) fn counted_quorum_has_shards(input: &inputs::CountedQuorumHasShards) -> bool {
+    let inputs::CountedQuorumHasShards { c } = *input;
     if !super::super::supports_committee(c.participants) {
         return true;
     }
@@ -53,16 +65,20 @@ pub(crate) fn counted_quorum_has_shards(c: &Counts) -> bool {
         || (c.peer_shard_checks >= f + 1 - local && c.peer_shard_checks >= f)
 }
 
-/// A quorum of individually admitted votes on one fresh commitment supplies
-/// enough honest assigned indices. Each honest signer is assigned its position
-/// in the roster, and the designated proposer may contribute locally.
+/// **An admissible fresh roster at quorum reaches the decoding threshold.** (Safety.) If
+/// scanning the supplied roster succeeds and its votes reach quorum within the fault bound, the
+/// roster provides enough honest assigned slots. Scanning indexes independently attributed
+/// members and rejects unsupported honest votes.
 pub(crate) fn authenticated_roster_has_shards(
-    members: &[super::assumptions::Member],
-    proposer: usize,
-    commitment: u64,
+    input: &inputs::AuthenticatedRosterHasShards,
 ) -> bool {
-    match super::assumptions::collect(members, proposer, commitment) {
+    let inputs::AuthenticatedRosterHasShards {
+        ref members,
+        proposer,
+        commitment,
+    } = *input;
+    match model::collect(members, proposer, commitment) {
         None => true,
-        Some(c) => counted_quorum_has_shards(&c),
+        Some(c) => counted_quorum_has_shards(&inputs::CountedQuorumHasShards { c }),
     }
 }

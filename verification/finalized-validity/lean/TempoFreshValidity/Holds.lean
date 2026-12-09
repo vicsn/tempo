@@ -1,37 +1,20 @@
-import TempoFreshValidity.Gen.Funs
-import CommonwareVerification.Check
+import TempoFreshValidity.Composition
 
-open Aeneas.Std
-open tempo_verification_fresh_validity
-open tempo_verification_fresh_validity.formal.model
+/-! # Claim theorems
+
+Exports the checked statement for each extracted Rust claim.
+Checked; nothing here is trusted.
+-/
 
 namespace tempo_verification_fresh_validity.formal.claims
 
-theorem fresh_witness_has_passed_all_checks.holds :
-    claim% fresh_witness_has_passed_all_checks := by
-  intro mode evidence
-  cases mode <;> cases evidence <;>
-    simp [fresh_witness_has_passed_all_checks, honest_vote, witness_vote,
-      checks_passed, validity.fresh_binding_matches, validity.CheckedHeader.new, validity.CheckedHeader.executed]
-  all_goals
-    rename_i c
-    rcases c with ⟨p, c, h, e, d⟩
-    cases p <;> cases c <;> cases h <;> cases e <;> cases d <;> simp
+theorem fresh_witness_has_passed_all_checks.holds : claim% fresh_witness_has_passed_all_checks :=
+  proofs.fresh_witness_has_passed_all_checks_true
 
-theorem finalized_subject_is_valid.holds : claim% finalized_subject_is_valid := by
-  intro T B bind mode f receipt total
-  obtain ⟨s, ev⟩ := receipt
-  obtain ⟨hb, ob⟩ := total bind s.block
-  obtain ⟨hf, ofi⟩ := total bind f.block
-  cases mode <;> cases ev <;>
-    simp [finalized_subject_is_valid, honest_vote, witness_vote, checks_passed,
-      validity.fresh_binding_matches, validity.CheckedHeader.new, validity.CheckedHeader.executed, ob, ofi]
-  all_goals
-    rename_i c
-    obtain ⟨p, x, h, e, d⟩ := c
-    cases p <;> cases x <;> cases h <;> cases e <;> cases d <;> simp <;>
-      (intro _ _ eq _; exact UScalar.eq_of_val_eq eq)
+theorem finalized_subject_is_valid.holds : claim% finalized_subject_is_valid :=
+  proofs.finalized_subject_is_valid_true
 
-#check_claims tempo_verification_fresh_validity.formal.claims
+theorem certified_application_witness.holds : claim% certified_application_witness :=
+  proofs.certified_application_witness_true
 
 end tempo_verification_fresh_validity.formal.claims

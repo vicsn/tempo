@@ -23,8 +23,32 @@ impl<T> CheckedHeader<T> {
 }
 
 #[cfg(test)]
+#[path = "validity/formal/environment/model/evidence.rs"]
+mod formal_evidence;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fresh_witness_requires_every_observation() {
+        use formal_evidence::{Checks, Evidence, Mode, honest_vote, witness_vote};
+
+        for mode in [Mode::Inline, Mode::Deferred, Mode::Coded] {
+            for flags in 0u8..32 {
+                let checks = Checks {
+                    parent_matches: flags & 1 != 0,
+                    context_matches: flags & 2 != 0,
+                    header_passed: flags & 4 != 0,
+                    execution_passed: flags & 8 != 0,
+                    boundary_passed: flags & 16 != 0,
+                };
+                for evidence in [Evidence::Built(checks), Evidence::Verified(checks)] {
+                    assert_eq!(honest_vote(mode, witness_vote(mode), evidence), flags == 31);
+                }
+            }
+        }
+    }
 
     #[test]
     fn binding_requires_both_matches() {

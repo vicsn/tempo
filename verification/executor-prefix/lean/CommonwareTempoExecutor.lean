@@ -1,8 +1,17 @@
 import CommonwareTempoExecutor.Holds
-import CommonwareTempoExecutor.Agreement
 
-/-- info: 'tempo_verification_executor.claims.authenticated_acknowledgements_agree.holds' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs in
-#print axioms tempo_verification_executor.claims.authenticated_acknowledgements_agree.holds
+/-! # Verification target
+
+Checks every theorem attached to the executable claim namespace.
+Checked; nothing here is trusted.
+-/
+
+/--
+info: checked the claims [acknowledged_prefix_agreement,
+ acknowledgement_is_covered,
+ authenticated_acknowledgements_agree,
+ redelivery_requires_canonical_hash]
+of tempo_verification_executor.formal.claims
+-/
+#guard_msgs (whitespace := lax) in
+#check_claims tempo_verification_executor.formal.claims

@@ -27,12 +27,13 @@ noncomputable section
 namespace tempo_verification_executor
 
 example : Std.U32 → Std.U64 →
-    commonware_verification_simplex.formal.ancestry.history.History →
-    commonware_verification_simplex.formal.ancestry.history.Round → RustM
-    commonware_verification_simplex.formal.ancestry.history.History := _root_.commonware_verification_simplex.formal.ancestry.history.step
+    commonware_verification_simplex.formal.environment.model.history.History
+    → commonware_verification_simplex.formal.environment.model.history.Round
+    → RustM
+    commonware_verification_simplex.formal.environment.model.history.History := _root_.commonware_verification_simplex.formal.environment.model.history.step
 
 /-- [tempo_verification_executor::acknowledgement::lookup_limit]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/../../acknowledgement.rs', lines 4:0-13:1 -/
+    Source: '../../crates/consensus/src/executor/acknowledgement.rs', lines 4:0-13:1 -/
 def acknowledgement.lookup_limit
   (lowest : Std.U64) (highest : Std.U64) (finalized : Std.U64) :
   RustM (Option Std.U64)
@@ -44,7 +45,7 @@ def acknowledgement.lookup_limit
        else ok (some finalized)
 
 /-- [tempo_verification_executor::acknowledgement::covers_prefix]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/../../acknowledgement.rs', lines 16:0-18:1 -/
+    Source: '../../crates/consensus/src/executor/acknowledgement.rs', lines 16:0-18:1 -/
 def acknowledgement.covers_prefix
   (limit : Std.U64) (persisted : Std.U64) (matches_pending : Bool) :
   RustM Bool
@@ -54,16 +55,18 @@ def acknowledgement.covers_prefix
   else ok false
 
 /-- [tempo_verification_executor::acknowledgement::requires_canonical_match]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/../../acknowledgement.rs', lines 21:0-23:1 -/
+    Source: '../../crates/consensus/src/executor/acknowledgement.rs', lines 21:0-23:1 -/
 def acknowledgement.requires_canonical_match
   (delivered : Std.U64) (tracked_finalized : Std.U64) : RustM Bool := do
   ok (delivered <= tracked_finalized)
 
-/-- [tempo_verification_executor::model::{tempo_verification_executor::model::Observation}::releases]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/model.rs', lines 20:4-37:5
+/-- [tempo_verification_executor::formal::environment::model::{tempo_verification_executor::formal::environment::model::Observation}::releases]:
+    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 24:4-41:5
     Visibility: public -/
-def model.Observation.releases
-  (self : model.Observation) (height : Std.U64) : RustM Bool := do
+def formal.environment.model.Observation.releases
+  (self : formal.environment.model.Observation) (height : Std.U64) :
+  RustM Bool
+  := do
   let o ←
     acknowledgement.lookup_limit self.lowest_pending self.highest_pending
       self.tracked_finalized
@@ -79,32 +82,38 @@ def model.Observation.releases
       else ok false
     else ok false
 
-/-- [tempo_verification_executor::claims::acknowledgement_is_covered]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/claims.rs', lines 13:0-20:1
+/-- [tempo_verification_executor::formal::claims::acknowledgement_is_covered]:
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 14:0-23:1
     Visibility: public -/
-def claims.acknowledgement_is_covered
-  (observation : model.Observation) (height : Std.U64) : RustM Bool := do
-  let b ← model.Observation.releases observation height
+def formal.claims.acknowledgement_is_covered
+  (input : formal.claims.inputs.AcknowledgementIsCovered) : RustM Bool := do
+  let b ←
+    formal.environment.model.Observation.releases input.observation
+      input.height
   if b
   then
-    if observation.lowest_pending <= height
+    if input.observation.lowest_pending <= input.height
     then
-      if height <= observation.persisted_height
+      if input.height <= input.observation.persisted_height
       then
-        if observation.persisted_height <= observation.highest_pending
+        if input.observation.persisted_height <=
+          input.observation.highest_pending
         then
-          if observation.persisted_height <= observation.tracked_finalized
-          then ok (observation.persisted_digest = observation.pending_digest)
+          if input.observation.persisted_height <=
+            input.observation.tracked_finalized
+          then
+            ok (input.observation.persisted_digest =
+              input.observation.pending_digest)
           else ok false
         else ok false
       else ok false
     else ok false
   else ok true
 
-/-- [tempo_verification_executor::model::admission]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/model.rs', lines 42:0-45:1
+/-- [tempo_verification_executor::formal::environment::model::admission]:
+    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 46:0-49:1
     Visibility: public -/
-def model.admission
+def formal.environment.model.admission
   (delivered : Std.U64) (tracked_finalized : Std.U64)
   (canonical_matches : Bool) :
   RustM Bool
@@ -115,27 +124,29 @@ def model.admission
   then ok canonical_matches
   else ok true
 
-/-- [tempo_verification_executor::claims::redelivery_requires_canonical_hash]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/claims.rs', lines 25:0-33:1
+/-- [tempo_verification_executor::formal::claims::redelivery_requires_canonical_hash]:
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 28:0-37:1
     Visibility: public -/
-def claims.redelivery_requires_canonical_hash
-  (delivered : Std.U64) (tracked_finalized : Std.U64)
-  (canonical_matches : Bool) :
+def formal.claims.redelivery_requires_canonical_hash
+  (input : formal.claims.inputs.RedeliveryRequiresCanonicalHash) :
   RustM Bool
   := do
-  let b ← model.admission delivered tracked_finalized canonical_matches
+  let b ←
+    formal.environment.model.admission input.delivered input.tracked_finalized
+      input.canonical_matches
   if b
-  then if tracked_finalized < delivered
-       then ok true
-       else ok canonical_matches
+  then
+    if input.tracked_finalized < input.delivered
+    then ok true
+    else ok input.canonical_matches
   else ok true
 
-/-- [tempo_verification_executor::model::{tempo_verification_executor::model::History}::consistent]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/model.rs', lines 65:4-69:5
+/-- [tempo_verification_executor::formal::environment::model::{tempo_verification_executor::formal::environment::model::History}::consistent]:
+    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 70:4-74:5
     Visibility: public -/
-def model.History.consistent
-  {T : Type _} (ChainInst : model.Chain T) (self : model.History) (chain : T)
-  (height : Std.U64) :
+def formal.environment.model.History.consistent
+  {T : Type _} (ChainInst : formal.environment.model.Chain T)
+  (self : formal.environment.model.History) (chain : T) (height : Std.U64) :
   RustM Bool
   := do
   let i ← ChainInst.ancestor chain self.release.persisted_digest height
@@ -147,39 +158,49 @@ def model.History.consistent
     ok (i1 = i3)
   else ok false
 
-/-- [tempo_verification_executor::claims::acknowledged_prefix_agreement]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/claims.rs', lines 38:0-50:1
+/-- [tempo_verification_executor::formal::claims::acknowledged_prefix_agreement]:
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 43:0-59:1
     Visibility: public -/
-def claims.acknowledged_prefix_agreement
-  {T : Type _} (modelChainInst : model.Chain T) (chain : T)
-  (left : model.History) (right : model.History) (height : Std.U64) :
+def formal.claims.acknowledged_prefix_agreement
+  {T : Type _} (environmentmodelChainInst : formal.environment.model.Chain T)
+  (chain : T) (input : formal.claims.inputs.AcknowledgedPrefixAgreement) :
   RustM Bool
   := do
-  let b ← model.Observation.releases left.release height
+  let b ←
+    formal.environment.model.Observation.releases input.left.release
+      input.height
   if b
   then
-    let b1 ← model.Observation.releases right.release height
+    let b1 ←
+      formal.environment.model.Observation.releases input.right.release
+        input.height
     if b1
     then
-      let b2 ← model.History.consistent modelChainInst left chain height
+      let b2 ←
+        formal.environment.model.History.consistent environmentmodelChainInst
+          input.left chain input.height
       if b2
       then
-        let b3 ← model.History.consistent modelChainInst right chain height
+        let b3 ←
+          formal.environment.model.History.consistent environmentmodelChainInst
+            input.right chain input.height
         if b3
         then
-          if left.finalized_payload != right.finalized_payload
+          if input.left.finalized_payload != input.right.finalized_payload
           then ok true
-          else ok (left.disk_hash = right.disk_hash)
+          else ok (input.left.disk_hash = input.right.disk_hash)
         else ok true
       else ok true
     else ok true
   else ok true
 
-/-- [tempo_verification_executor::transport::select]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/transport.rs', lines 30:0-42:1 -/
-def transport.select
-  (row : commonware_verification_simplex.formal.ancestry.history.Round)
-  (state : commonware_verification_simplex.formal.ancestry.history.History)
+/-- [tempo_verification_executor::formal::environment::model::delivery::select]:
+    Source: '../../crates/consensus/src/executor/formal/environment/model/delivery.rs', lines 33:0-45:1 -/
+def formal.environment.model.delivery.select
+  (row :
+  commonware_verification_simplex.formal.environment.model.history.Round)
+  (state :
+  commonware_verification_simplex.formal.environment.model.history.History)
   (at_delivery : Bool) (selected : Option (Std.U64 × Std.U64)) :
   RustM (Option (Std.U64 × Std.U64))
   := do
@@ -199,17 +220,19 @@ def transport.select
           | some right => ok (some (left.header.payload, right.header.payload))
   else ok selected
 
-/-- [tempo_verification_executor::transport::replay]: loop 0:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/transport.rs', lines 60:4-71:1 -/
+/-- [tempo_verification_executor::formal::environment::model::delivery::replay]: loop 0:
+    Source: '../../crates/consensus/src/executor/formal/environment/model/delivery.rs', lines 63:4-74:1 -/
 @[rust_loop]
-def transport.replay_loop
+def formal.environment.model.delivery.replay_loop
   (i : Std.U32) (i1 : Std.Usize)
-  (rows : Slice commonware_verification_simplex.formal.ancestry.history.Round)
-  (state : commonware_verification_simplex.formal.ancestry.history.History)
+  (rows : Slice
+  commonware_verification_simplex.formal.environment.model.history.Round)
+  (state :
+  commonware_verification_simplex.formal.environment.model.history.History)
   (view : Std.U64) (i2 : Std.Usize) (selected : Option (Std.U64 × Std.U64)) :
   RustM (Option
-    (commonware_verification_simplex.formal.ancestry.history.History × (Option
-    (Std.U64 × Std.U64))))
+    (commonware_verification_simplex.formal.environment.model.history.History
+    × (Option (Std.U64 × Std.U64))))
   := do
   let i3 := Slice.len rows
   if i2 < i3
@@ -219,27 +242,30 @@ def transport.replay_loop
     | none => ok none
     | some next_view =>
       let row ← Slice.index_usize rows i2
-      let selected1 ← transport.select row state (i2 = i1) selected
+      let selected1 ←
+        formal.environment.model.delivery.select row state (i2 = i1) selected
       let state1 ←
-        commonware_verification_simplex.formal.ancestry.history.step i
+        commonware_verification_simplex.formal.environment.model.history.step i
           next_view state row
       let i4 ← i2 + 1#usize
-      transport.replay_loop i i1 rows state1 next_view i4 selected1
+      formal.environment.model.delivery.replay_loop i i1 rows state1 next_view
+        i4 selected1
   else ok (some (state, selected))
 partial_fixpoint
 
-/-- [tempo_verification_executor::transport::replay]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/transport.rs', lines 44:0-71:1 -/
+/-- [tempo_verification_executor::formal::environment::model::delivery::replay]:
+    Source: '../../crates/consensus/src/executor/formal/environment/model/delivery.rs', lines 47:0-74:1 -/
 @[reducible]
-def transport.replay
-  (transcript : transport.Transcript)
-  (rows : Slice commonware_verification_simplex.formal.ancestry.history.Round)
-  :
+def formal.environment.model.delivery.replay
+  (transcript : formal.environment.model.delivery.Transcript)
+  (rows : Slice
+  commonware_verification_simplex.formal.environment.model.history.Round) :
   RustM (Option
-    (commonware_verification_simplex.formal.ancestry.history.History × (Option
-    (Std.U64 × Std.U64))))
+    (commonware_verification_simplex.formal.environment.model.history.History
+    × (Option (Std.U64 × Std.U64))))
   := do
-  transport.replay_loop transcript.committee transcript.delivery rows
+  formal.environment.model.delivery.replay_loop transcript.committee
+    transcript.delivery rows
     {
       left :=
         {
@@ -260,16 +286,16 @@ def transport.replay
       equal := true
     } transcript.floor 0#usize none
 
-/-- [tempo_verification_executor::transport::paired_delivery]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/transport.rs', lines 19:0-28:1
+/-- [tempo_verification_executor::formal::environment::model::delivery::paired_delivery]:
+    Source: '../../crates/consensus/src/executor/formal/environment/model/delivery.rs', lines 22:0-31:1
     Visibility: public -/
-def transport.paired_delivery
-  (transcript : transport.Transcript)
-  (rows : Slice commonware_verification_simplex.formal.ancestry.history.Round)
-  :
+def formal.environment.model.delivery.paired_delivery
+  (transcript : formal.environment.model.delivery.Transcript)
+  (rows : Slice
+  commonware_verification_simplex.formal.environment.model.history.Round) :
   RustM (Option (Std.U64 × Std.U64))
   := do
-  let o ← transport.replay transcript rows
+  let o ← formal.environment.model.delivery.replay transcript rows
   match o with
   | none => ok none
   | some p =>
@@ -280,42 +306,48 @@ def transport.paired_delivery
          else ok none
     else ok none
 
-/-- [tempo_verification_executor::claims::authenticated_acknowledgements_agree]:
-    Source: '../../crates/consensus/src/executor/formal/acknowledgement/claims.rs', lines 56:0-74:1
+/-- [tempo_verification_executor::formal::claims::authenticated_acknowledgements_agree]:
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 65:0-87:1
     Visibility: public -/
-def claims.authenticated_acknowledgements_agree
-  {T : Type _} (modelChainInst : model.Chain T) (chain : T)
-  (left : model.History) (right : model.History) (height : Std.U64)
-  (transcript : transport.Transcript)
-  (rows : Slice commonware_verification_simplex.formal.ancestry.history.Round)
+def formal.claims.authenticated_acknowledgements_agree
+  {T : Type _} (environmentmodelChainInst : formal.environment.model.Chain T)
+  (chain : T) (input : formal.claims.inputs.AuthenticatedAcknowledgementsAgree)
   :
   RustM Bool
   := do
-  let o ← transport.paired_delivery transcript rows
+  let s := alloc.vec.Vec.deref input.rows
+  let o ←
+    formal.environment.model.delivery.paired_delivery input.transcript s
   match o with
   | none => ok true
   | some p =>
     let (left_payload, right_payload) := p
-    if left.finalized_payload != left_payload
+    if input.left.finalized_payload != left_payload
     then ok true
     else
-      if right.finalized_payload != right_payload
+      if input.right.finalized_payload != right_payload
       then ok true
       else
-        let b ← model.Observation.releases left.release height
+        let b ←
+          formal.environment.model.Observation.releases input.left.release
+            input.height
         if b
         then
-          let b1 ← model.Observation.releases right.release height
+          let b1 ←
+            formal.environment.model.Observation.releases input.right.release
+              input.height
           if b1
           then
             let b2 ←
-              model.History.consistent modelChainInst left chain height
+              formal.environment.model.History.consistent
+                environmentmodelChainInst input.left chain input.height
             if b2
             then
               let b3 ←
-                model.History.consistent modelChainInst right chain height
+                formal.environment.model.History.consistent
+                  environmentmodelChainInst input.right chain input.height
               if b3
-              then ok (left.disk_hash = right.disk_hash)
+              then ok (input.left.disk_hash = input.right.disk_hash)
               else ok true
             else ok true
           else ok true

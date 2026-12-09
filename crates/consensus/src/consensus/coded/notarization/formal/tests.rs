@@ -1,10 +1,10 @@
 use super::{
     super::supports_committee,
-    assumptions::{Counts, admissible},
     claims::{
         assigned_shard_matches_vote, authenticated_roster_has_shards, counted_quorum_has_shards,
-        fresh_notarization_has_assigned_shard_evidence,
+        fresh_notarization_has_assigned_shard_evidence, inputs::*,
     },
+    environment::model::{Counts, admissible},
 };
 
 #[test]
@@ -25,12 +25,16 @@ fn honest_peer_checks_exclude_the_locally_encoded_proposer() {
         proposer_encoded: true,
     };
     assert!(admissible(&counts));
-    assert!(fresh_notarization_has_assigned_shard_evidence(&counts));
+    assert!(fresh_notarization_has_assigned_shard_evidence(
+        &FreshNotarizationHasAssignedShardEvidence { counts }
+    ));
     counts.proposer_encoded = false;
     assert!(!admissible(&counts));
     counts.peer_shard_checks += 1;
     assert!(admissible(&counts));
-    assert!(fresh_notarization_has_assigned_shard_evidence(&counts));
+    assert!(fresh_notarization_has_assigned_shard_evidence(
+        &FreshNotarizationHasAssignedShardEvidence { counts }
+    ));
 }
 
 #[test]
@@ -47,7 +51,7 @@ fn partial_votes_are_not_a_notarization() {
 
 #[test]
 fn counts_distinct_authenticated_slots_for_the_same_commitment() {
-    use super::assumptions::{Member, collect};
+    use super::environment::model::{Member, collect};
     let members = |last| {
         [
             Member {
@@ -78,10 +82,23 @@ fn counts_distinct_authenticated_slots_for_the_same_commitment() {
     };
     let valid = members((3, 3));
     let counts = collect(&valid, 1, 3).unwrap();
-    assert!(authenticated_roster_has_shards(&valid, 1, 3));
-    assert!(counted_quorum_has_shards(&counts));
+    assert!(authenticated_roster_has_shards(
+        &AuthenticatedRosterHasShards {
+            members: valid.to_vec(),
+            proposer: 1,
+            commitment: 3
+        }
+    ));
+    assert!(counted_quorum_has_shards(&CountedQuorumHasShards {
+        c: counts
+    }));
     for (index, member) in valid.iter().enumerate() {
-        assert!(assigned_shard_matches_vote(member, index, 1, 3));
+        assert!(assigned_shard_matches_vote(&AssignedShardMatchesVote {
+            member: *member,
+            index,
+            proposer: 1,
+            commitment: 3
+        }));
     }
     assert!(admissible(&counts));
     assert_eq!(counts.peer_shard_checks, 1);

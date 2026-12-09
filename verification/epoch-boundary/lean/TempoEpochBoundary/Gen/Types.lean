@@ -31,10 +31,10 @@ structure boundary.Boundary where
   digest_matches : Bool
   committee_matches : Bool
 
-/-- [tempo_verification_epoch_boundary::model::Evidence]
-    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/model.rs', lines 7:0-16:1
+/-- [tempo_verification_epoch_boundary::formal::environment::model::Evidence]
+    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/environment/model.rs', lines 9:0-18:1
     Visibility: public -/
-structure model.Evidence where
+structure formal.environment.model.Evidence where
   header_height : Std.U64
   finalized_height : Std.U64
   header_identity : Std.U64
@@ -43,5 +43,15 @@ structure model.Evidence where
   certificate_epoch : Option Std.U64
   outcome_committee : Std.U64
   transition_committee : Std.U64
+
+/-- [tempo_verification_epoch_boundary::formal::claims::inputs::BoundaryAdmission]
+    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/claims/inputs.rs', lines 6:0-12:1
+    Visibility: public -/
+structure formal.claims.inputs.BoundaryAdmission where
+  evidence : formal.environment.model.Evidence
+  height : Std.U64
+  outgoing_epoch : Option Std.U64
+  incoming_epoch : Std.U64
+  floor_and_timestamp : (Std.U64 × Std.U64)
 
 end tempo_verification_epoch_boundary

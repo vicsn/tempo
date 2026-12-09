@@ -1,20 +1,24 @@
 //! Executable claims over follower policy.
 
-use crate::{model, rules};
+#[path = "claims/inputs.rs"]
+pub(crate) mod inputs;
+
+use super::{super::rules, environment::model};
 
 /// **Accepted finality binds its block and epoch.** (Safety.) The selected
 /// verifier must authenticate the certificate, its payload must match the block,
 /// and the block must lie in the certificate's epoch. A key from another scope
 /// or a mismatch between the body and header must not establish finality.
-pub fn binds_finality(
-    body_valid: bool,
-    digest_matches: bool,
-    block_epoch: Option<u64>,
-    certificate_epoch: u64,
-    registered_signature_valid: Option<bool>,
-    fallback_from_epoch: u64,
-    fallback_signature_valid: bool,
-) -> bool {
+pub(crate) fn binds_finality(input: &inputs::BindsFinality) -> bool {
+    let inputs::BindsFinality {
+        body_valid,
+        digest_matches,
+        block_epoch,
+        certificate_epoch,
+        registered_signature_valid,
+        fallback_from_epoch,
+        fallback_signature_valid,
+    } = *input;
     !model::accept(
         body_valid,
         digest_matches,
@@ -39,14 +43,15 @@ pub fn binds_finality(
 /// An accepted tip installs a DKG outcome at its own block or an authenticated ancestor
 /// precisely when that block ends an epoch and the outcome describes the next epoch.
 /// Otherwise a peer could install a verifier without authenticating its introduction.
-pub fn binds_boundary(
-    accepted_tip: bool,
-    bound_to_tip: bool,
-    height: u64,
-    epoch_end: u64,
-    next_epoch: u64,
-    claimed: u64,
-) -> bool {
+pub(crate) fn binds_boundary(input: &inputs::BindsBoundary) -> bool {
+    let inputs::BindsBoundary {
+        accepted_tip,
+        bound_to_tip,
+        height,
+        epoch_end,
+        next_epoch,
+        claimed,
+    } = *input;
     model::install_boundary(
         accepted_tip,
         bound_to_tip,
@@ -61,21 +66,29 @@ pub fn binds_boundary(
 /// A rotation removes every fallback in its epoch range while preserving
 /// scopes already authenticated for their epoch and earlier fallback scopes.
 /// Marshal can still check historical finalizations using retained scopes.
-pub fn retires_fallbacks(fallback: bool, scope: u64, rotation: u64) -> bool {
+pub(crate) fn retires_fallbacks(input: &inputs::RetiresFallbacks) -> bool {
+    let inputs::RetiresFallbacks {
+        fallback,
+        scope,
+        rotation,
+    } = *input;
     rules::retain_scope(fallback, scope, rotation) != (fallback && scope >= rotation)
 }
 
-/// A later certificate for the newly installed epoch can only pass under its
-/// boundary key, even when the previously configured fallback would approve it.
-pub fn finality_after_boundary(
-    boundary: &model::Boundary,
-    cert_epoch: u64,
-    block_epoch: Option<u64>,
-    body_valid: bool,
-    digest_matches: bool,
-    boundary_key_valid: bool,
-    fallback_key_valid: bool,
-) -> bool {
+/// **Successor-epoch finality uses its installed boundary key.** (Safety.) If the boundary
+/// installs and the certificate names its successor, acceptance requires a valid body, matching
+/// digest and epoch, and authentication by the boundary key. The old fallback may itself
+/// approve the certificate.
+pub(crate) fn finality_after_boundary(input: &inputs::FinalityAfterBoundary) -> bool {
+    let inputs::FinalityAfterBoundary {
+        ref boundary,
+        cert_epoch,
+        block_epoch,
+        body_valid,
+        digest_matches,
+        boundary_key_valid,
+        fallback_key_valid,
+    } = *input;
     if !boundary.installs() || cert_epoch != boundary.next_epoch {
         return true;
     }
