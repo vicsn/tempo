@@ -38,7 +38,8 @@
 //! for its boundary. This repeats until the node catches up to the network.
 use std::{collections::BTreeMap, num::NonZeroUsize, time::Duration};
 
-use alloy_consensus::BlockHeader as _;
+use alloy_consensus::{BlockHeader as _, Sealable};
+use commonware_codec::ReadExt as _;
 use commonware_consensus::{
     simplex::{self, config::Floor, elector, scheme::bls12381_threshold::vrf::Scheme},
     types::{Epoch, EpochDelta, Epocher as _, Height},
@@ -60,6 +61,7 @@ use futures::{StreamExt as _, channel::mpsc};
 use rand_core::{CryptoRng, Rng};
 use reth_ethereum::chainspec::EthChainSpec;
 use tempo_chainspec::TempoHardforks as _;
+use tempo_dkg_onchain_artifacts::OnchainDkgOutcome;
 use tempo_primitives::TempoHeader;
 use tracing::{Level, Span, debug, error, error_span, info, instrument, warn, warn_span};
 
@@ -71,6 +73,7 @@ use crate::{
 
 use super::{
     Mode,
+    boundary::Boundary,
     ingress::{Content, Message},
 };
 
@@ -320,63 +323,80 @@ where
             );
         }
 
-        // Register the new signing scheme with the scheme provider.
-        let is_signer = matches!(share, Some(..));
-        let scheme = if let Some(share) = share {
-            info!("we have a share for this epoch, participating as a signer",);
-            Scheme::signer(crate::config::NAMESPACE, participants, public, share)
-                .expect("our private share must match our slice of the public key")
-        } else {
-            info!("we don't have a share for this epoch, participating as a verifier",);
-            Scheme::verifier(crate::config::NAMESPACE, participants, public)
-        };
-
-        self.config.scheme_provider.register(epoch, scheme.clone());
-
-        let preceding_boundary = epoch.previous().map(|prev| {
-            self.config
-                .epoch_strategy
-                .last(prev)
-                .expect("epoch strategy valid for all epochs and heights")
-        });
-        let boundary_timestamp = match preceding_boundary {
-            Some(height) => self.get_header(height).await?.timestamp(),
-            None => self
+        let is_signer = share.is_some();
+        let previous = epoch.previous();
+        let (height, header) = if let Some(previous) = previous {
+            let height = self
                 .config
-                .execution_node
-                .chain_spec()
-                .genesis_header()
-                .timestamp(),
-        };
-
-        // Each epoch constructs one elector. Use its preceding finalized boundary so nodes
-        // choose the same version even when entering or restarting at different times.
-        #[expect(deprecated, reason = "retain the pre-T12 leader schedule")]
-        let elector = if self
-            .config
-            .execution_node
-            .chain_spec()
-            .tempo_hardfork_at(boundary_timestamp)
-            .is_t12()
-        {
-            elector::RandomVersion::V1
+                .epoch_strategy
+                .last(previous)
+                .ok_or_else(|| eyre!("missing boundary height for epoch {previous}"))?;
+            (height, self.get_header(height).await?)
         } else {
-            elector::RandomVersion::V0
+            (
+                Height::zero(),
+                self.config
+                    .execution_node
+                    .chain_spec()
+                    .genesis_header()
+                    .clone(),
+            )
         };
+        let header_timestamp = header.timestamp();
 
-        #[expect(deprecated, reason = "retain the pre-T12 leader schedule")]
-        self.metrics.elector_version.metric().set(match elector {
-            elector::RandomVersion::V0 => 0,
-            elector::RandomVersion::V1 => 1,
-        });
-
-        let engine_ctx = self.context.child("simplex").with_attribute("epoch", epoch);
-        let vote = vote_mux.register(epoch.get()).await.unwrap();
-        let certificate = certificates_mux.register(epoch.get()).await.unwrap();
-        let resolver = resolver_mux.register(epoch.get()).await.unwrap();
+        // The DKG manager and Marshal can read the boundary from different stores.
+        // Bind the floor, timestamp and incoming committee before publishing the scheme.
+        let outcome =
+            OnchainDkgOutcome::read(&mut commonware_codec::Copying(header.extra_data().as_ref()))
+                .wrap_err_with(|| format!("failed to read DKG outcome at boundary {height}"))?;
+        let header_digest = Digest(header.hash_slow());
+        let committee_matches = outcome.sharing() == &public && outcome.players() == &participants;
+        let boundary = |finalized_height: Height,
+                        finalized_digest: Digest,
+                        certificate_epoch: Option<Epoch>| Boundary {
+            header_height: header.number(),
+            finalized_height: finalized_height.get(),
+            outcome_epoch: outcome.epoch,
+            certificate_epoch: certificate_epoch.map(|epoch| epoch.get()),
+            digest_matches: header_digest == finalized_digest,
+            committee_matches,
+        };
 
         macro_rules! start_epoch {
-            ($floor:expr, $application:expr) => {
+            ($floor:expr, $application:expr, $boundary_timestamp:expr) => {{
+                // Each epoch constructs one elector. Use its preceding finalized boundary so nodes
+                // choose the same version even when entering or restarting at different times.
+                #[expect(deprecated, reason = "retain the pre-T12 leader schedule")]
+                let elector = if self
+                    .config
+                    .execution_node
+                    .chain_spec()
+                    .tempo_hardfork_at($boundary_timestamp)
+                    .is_t12()
+                {
+                    elector::RandomVersion::V1
+                } else {
+                    elector::RandomVersion::V0
+                };
+
+                let scheme = if let Some(share) = share {
+                    info!("we have a share for this epoch, participating as a signer",);
+                    Scheme::signer(crate::config::NAMESPACE, participants, public, share)
+                        .expect("our private share must match our slice of the public key")
+                } else {
+                    info!("we don't have a share for this epoch, participating as a verifier",);
+                    Scheme::verifier(crate::config::NAMESPACE, participants, public)
+                };
+                #[expect(deprecated, reason = "retain the pre-T12 leader schedule")]
+                self.metrics.elector_version.metric().set(match elector {
+                    elector::RandomVersion::V0 => 0,
+                    elector::RandomVersion::V1 => 1,
+                });
+                self.config.scheme_provider.register(epoch, scheme.clone());
+                let engine_ctx = self.context.child("simplex").with_attribute("epoch", epoch);
+                let vote = vote_mux.register(epoch.get()).await.unwrap();
+                let certificate = certificates_mux.register(epoch.get()).await.unwrap();
+                let resolver = resolver_mux.register(epoch.get()).await.unwrap();
                 simplex::Engine::new(
                     engine_ctx,
                     simplex::Config {
@@ -418,23 +438,43 @@ where
                     },
                 )
                 .start(vote, certificate, resolver)
-            };
+            }};
         }
-        let (engine, deferred) = match (&self.config.mode, &self.config.marshal) {
+        let (engine, deferred, boundary_timestamp) = match (&self.config.mode, &self.config.marshal)
+        {
             (Mode::Standard(factory), _) => {
-                let digest = match preceding_boundary {
-                    Some(height) => self
-                        .config
+                let (finalized_height, digest) = if previous.is_some() {
+                    self.config
                         .marshal
                         .get_info(height)
                         .await
-                        .map(|(_, digest)| digest)
-                        .ok_or_else(|| eyre!("missing finalized block at boundary {height}"))?,
-                    None => Digest(self.config.execution_node.chain_spec().genesis_hash()),
+                        .ok_or_else(|| eyre!("missing finalized block at boundary {height}"))?
+                } else {
+                    (
+                        height,
+                        Digest(self.config.execution_node.chain_spec().genesis_hash()),
+                    )
                 };
-                let application = factory.for_timestamp(boundary_timestamp);
+                let boundary = boundary(finalized_height, digest, None);
+                let (digest, timestamp) = boundary
+                    .bind_floor(
+                        height.get(),
+                        previous.map(|epoch| epoch.get()),
+                        epoch.get(),
+                        (digest, header_timestamp),
+                    )
+                    .ok_or_else(|| {
+                        eyre!(
+                            "inconsistent boundary at height {height} when entering epoch {epoch}"
+                        )
+                    })?;
+                let application = factory.for_timestamp(timestamp);
                 let deferred = matches!(application, Application::Deferred(_));
-                (start_epoch!(Floor::Genesis(digest), application), deferred)
+                (
+                    start_epoch!(Floor::Genesis(digest), application, timestamp),
+                    deferred,
+                    timestamp,
+                )
             }
             (
                 Mode::Coded {
@@ -443,17 +483,33 @@ where
                 },
                 crate::consensus::coded::Reader::Coded(mailbox),
             ) => {
-                let commitment = match preceding_boundary {
-                    Some(height) => mailbox
+                let (commitment, certificate_epoch) = if previous.is_some() {
+                    let certificate = mailbox
                         .get_finalization(height)
                         .await
-                        .map(|certificate| certificate.proposal.payload)
-                        .ok_or_else(|| eyre!("missing coded finalization at boundary {height}"))?,
-                    None => *genesis,
+                        .ok_or_else(|| eyre!("missing coded finalization at boundary {height}"))?;
+                    (
+                        certificate.proposal.payload,
+                        Some(certificate.proposal.round.epoch()),
+                    )
+                } else {
+                    (*genesis, None)
                 };
+                let boundary = boundary(height, commitment.block(), certificate_epoch);
+                let (commitment, timestamp) = boundary
+                    .bind_floor(
+                        height.get(),
+                        previous.map(|epoch| epoch.get()),
+                        epoch.get(),
+                        (commitment, header_timestamp),
+                    )
+                    .ok_or_else(|| {
+                        eyre!("inconsistent coded boundary at height {height} when entering epoch {epoch}")
+                    })?;
                 (
-                    start_epoch!(Floor::Genesis(commitment), application.clone()),
+                    start_epoch!(Floor::Genesis(commitment), application.clone(), timestamp),
                     true,
+                    timestamp,
                 )
             }
             (Mode::Coded { .. }, _) => unreachable!("coded consensus requires coding marshal"),

@@ -1,4 +1,5 @@
 mod actor;
+mod boundary;
 pub(super) mod ingress;
 
 use std::{num::NonZeroUsize, sync::Arc, time::Duration};

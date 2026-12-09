@@ -1,0 +1,10 @@
+[package]
+name = "tempo-verification-epoch-boundary"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+path = "../../crates/consensus/src/epoch/manager/boundary/formal.rs"
