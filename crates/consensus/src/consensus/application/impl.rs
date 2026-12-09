@@ -46,7 +46,7 @@ use super::{
     validity::{CheckedHeader, fresh_binding_matches},
 };
 use crate::{
-    consensus::{Digest, block::Block},
+    consensus::{Digest, block::Block, coded::execution_block},
     executor::DeferredCeremonyOutput,
 };
 
@@ -655,7 +655,7 @@ where
         mut ancestry: impl Ancestry<Self::Block>,
         (): (),
     ) -> Option<Digested<Self::Block>> {
-        use crate::consensus::coded::{Candidate, execution_block, execution_context};
+        use crate::consensus::coded::{Candidate, execution_context};
 
         let propose_start = Instant::now();
         let parent = execution_block(ancestry.next().await?);
@@ -681,11 +681,13 @@ where
         (runtime, context): (TContext, Self::Context),
         mut ancestry: impl Ancestry<Self::Block>,
     ) -> bool {
-        use crate::consensus::coded::{execution_block, execution_context};
-
-        let Some(block) = ancestry.next().await.map(execution_block) else {
+        let Some(block) = ancestry.next().await else {
             return std::future::pending().await;
         };
+        let Some(context) = block.inner().checked_execution_context(context) else {
+            return false;
+        };
+        let block = execution_block(block);
         let parent = if self.0.is_boundary(block.height()) {
             let Some(parent) = ancestry.next().await.map(execution_block) else {
                 return std::future::pending().await;
@@ -697,12 +699,7 @@ where
         let ancestry = commonware_consensus::marshal::ancestry::from_iter(
             std::iter::once(block).chain(parent),
         );
-        commonware_consensus::Application::verify(
-            &mut self.0,
-            (runtime, execution_context(context)),
-            ancestry,
-        )
-        .await
+        commonware_consensus::Application::verify(&mut self.0, (runtime, context), ancestry).await
     }
 }
 

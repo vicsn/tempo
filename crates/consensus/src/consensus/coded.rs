@@ -66,6 +66,8 @@ pub(crate) type ShardMailbox = shards::Mailbox<Candidate, Code, Sha256>;
 pub(crate) type Application<T> =
     Marshaled<T, application::Coded, Candidate, Code, Sha256, SchemeProvider, Rayon, FixedEpocher>;
 
+mod parent_binding;
+
 /// The parent's coding commitment is consensus metadata, not part of the execution block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Candidate {
@@ -74,6 +76,23 @@ pub(crate) struct Candidate {
 }
 
 impl Candidate {
+    /// Checks the exact parent before projecting the consensus context into execution.
+    /// Returns `None` if the candidate and the selected context disagree on the parent.
+    pub(crate) fn checked_execution_context(
+        &self,
+        context: Context<Commitment, PublicKey>,
+    ) -> Option<Context<Digest, PublicKey>> {
+        if !parent_binding::parent_matches(
+            &self.context().parent,
+            &context.parent,
+            &self.execution.parent_digest(),
+            &self.parent.block(),
+        ) {
+            return None;
+        }
+        Some(execution_context(context))
+    }
+
     pub(crate) fn genesis(execution: Block) -> Arc<CodedBlock<Self, Code, Sha256>> {
         // Genesis is known locally and is never dispersed. Use a deterministic sentinel
         // root and config, but preserve the execution digest and bind the genesis context.
@@ -124,7 +143,7 @@ impl Read for Candidate {
     ) -> Result<Self, commonware_codec::Error> {
         let parent = Commitment::read(buf)?;
         let execution = Block::read_cfg(buf, cfg)?;
-        if parent.block() != execution.parent_digest() {
+        if !parent_binding::execution_parent_matches(&execution.parent_digest(), &parent.block()) {
             return Err(commonware_codec::Error::Invalid(
                 "Candidate",
                 "coding parent does not match execution parent",
@@ -397,11 +416,48 @@ where
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use alloy_primitives::B256;
     use commonware_codec::{DecodeExt as _, Encode as _};
+    use commonware_consensus::types::View;
     use reth_primitives_traits::SealedBlock;
+    use test_case::test_case;
 
-    use super::*;
+    #[test_case(0, 0, 0, 0, 1 => true)]
+    #[test_case(1, 0, 0, 0, 1 => false)]
+    #[test_case(0, 1, 0, 0, 1 => false)]
+    #[test_case(0, 0, 1, 0, 1 => false)]
+    #[test_case(0, 0, 0, 1, 1 => false)]
+    #[test_case(0, 0, 0, 0, 2 => false)]
+    fn coded_application_checks_full_parent(
+        view: u64,
+        digest_byte: u8,
+        root_byte: u8,
+        context_byte: u8,
+        extra_shards: u16,
+    ) -> bool {
+        let execution = Block::try_from_execution_block(SealedBlock::seal_slow(
+            tempo_primitives::Block::default(),
+        ))
+        .unwrap();
+        let genesis = Candidate::genesis(execution);
+        let block = genesis.inner_digested();
+        let candidate = block.inner();
+        let mut selected = candidate.context();
+        selected.parent = (
+            View::new(view),
+            Commitment::from((
+                Digest(B256::repeat_byte(digest_byte)),
+                Sha256Digest([root_byte; 32]),
+                Sha256Digest([context_byte; 32]),
+                CodingConfig {
+                    minimum_shards: NZU16!(1),
+                    extra_shards: extra_shards.try_into().unwrap(),
+                },
+            )),
+        );
+        candidate.checked_execution_context(selected).is_some()
+    }
 
     #[test]
     fn coding_parent_must_match_execution_parent() {
@@ -420,6 +476,11 @@ mod tests {
             candidate.parent.context(),
             candidate.parent.config(),
         ));
+        assert!(
+            candidate
+                .checked_execution_context(candidate.context())
+                .is_none()
+        );
         assert!(matches!(
             Candidate::decode(candidate.encode()),
             Err(commonware_codec::Error::Invalid(
