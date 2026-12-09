@@ -1,0 +1,10 @@
+[package]
+name = "tempo-verification-follower"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "../../crates/consensus/src/finalization_verifier/formal.rs"
+
+[workspace]

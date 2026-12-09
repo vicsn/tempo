@@ -592,6 +592,8 @@ fn boundary_with_a_future_outcome_epoch_halts_without_persisting_an_identity() {
                     .unwrap()
                     .is_err()
             );
+            assert!(rig.schemes.scoped(Epoch::new(1000)).is_none());
+            assert!(rig.schemes.scoped(Epoch::new(1)).is_none());
             let state = super::actor::State::init(context.child("restart_state"), "test")
                 .await
                 .unwrap();
@@ -1303,11 +1305,33 @@ fn rotation_boundary_retires_the_previous_identity_fallback() {
         let strategy = FixedEpocher::new(EPOCH_LENGTH);
         let boundary = strategy.last(Epoch::zero()).unwrap();
 
+        let boundary_block = make_block(boundary.get(), Some(&rotated.outcome));
+        let mut reporter = rig.mailbox.to_event_reporter();
+        // The proposed next identity cannot certify the boundary that introduces it.
+        let untrusted = make_finalization(&boundary_block, Epoch::zero(), &rotated.schemes);
+        let authenticated = make_finalization(&boundary_block, Epoch::zero(), &rig.fixture.schemes);
+        for certificate in [untrusted, authenticated] {
+            assert!(
+                reporter
+                    .report(Event::Finalized {
+                        block: make_certified_block(boundary_block.clone(), &certificate),
+                        seen: 0,
+                    })
+                    .accepted()
+            );
+        }
+        wait_until(&context, || rig.marshal.report_count() >= 1).await;
+        assert_eq!(rig.marshal.certified().len(), 1);
+        assert!(rig.schemes.scoped(Epoch::new(1)).is_none());
+
+        // Deliver the authenticated block through the Marshal side of the driver.
         let (ack, waiter) = Exact::handle();
-        let _ = rig.mailbox.to_marshal_reporter().report(Update::Block(
-            make_block(boundary.get(), Some(&rotated.outcome)).into(),
-            ack,
-        ));
+        assert!(
+            rig.mailbox
+                .to_marshal_reporter()
+                .report(Update::Block(boundary_block.into(), ack))
+                .accepted()
+        );
         context
             .timeout(Duration::from_secs(1), waiter)
             .await
@@ -1322,7 +1346,6 @@ fn rotation_boundary_retires_the_previous_identity_fallback() {
         // dropped and the driver must ask for epoch one's boundary instead.
         let block = make_block(EPOCH_LENGTH.get() * 2, None);
         let forged = make_finalization(&block, Epoch::new(2), &rig.fixture.schemes);
-        let mut reporter = rig.mailbox.to_event_reporter();
         assert!(
             reporter
                 .report(Event::Finalized {
@@ -1336,7 +1359,8 @@ fn rotation_boundary_retires_the_previous_identity_fallback() {
             rig.marshal.hints(),
             vec![strategy.last(Epoch::new(1)).unwrap()]
         );
-        assert!(rig.marshal.certified().is_empty());
+        assert_eq!(rig.marshal.certified().len(), 1);
+        assert_eq!(rig.marshal.report_count(), 1);
 
         // The same block signed with the rotated identity verifies.
         let finalization = make_finalization(&block, Epoch::new(2), &rotated.schemes);
@@ -1348,8 +1372,8 @@ fn rotation_boundary_retires_the_previous_identity_fallback() {
                 })
                 .accepted()
         );
-        wait_until(&context, || rig.marshal.certified().len() == 1).await;
-        assert_eq!(rig.marshal.certified()[0].1, block);
+        wait_until(&context, || rig.marshal.certified().len() == 2).await;
+        assert_eq!(rig.marshal.certified()[1].1, block);
     });
 }
 
@@ -1868,7 +1892,8 @@ fn startup_rejects_a_boundary_outcome_for_another_epoch() {
         .err()
         .expect("an outcome for another epoch must fail startup");
         assert!(
-            format!("{error:#}").contains("contains an outcome for epoch `5`, expected epoch `2`"),
+            format!("{error:#}")
+                .contains("boundary outcome describes epoch `5`, expected epoch `2`"),
             "{error:#}"
         );
     });

@@ -24,6 +24,15 @@ fn tracks_boundary_identity() {
             FixedEpocher::new(EPOCH_LENGTH),
         );
 
+        let block = make_block(EPOCH_LENGTH.get(), None);
+        let speculative = make_finalization(&block, Epoch::new(1), &current.schemes);
+        verifier
+            .decode_and_verify(
+                &mut context,
+                &make_certified_block(block.clone(), &speculative),
+            )
+            .expect("an unregistered epoch uses the configured fallback");
+
         let boundary = make_block(EPOCH_LENGTH.get() - 1, Some(&next.outcome));
         let finalization = make_finalization(&boundary, Epoch::zero(), &current.schemes);
         let certified = make_certified_block(boundary.clone(), &finalization);
@@ -32,10 +41,12 @@ fn tracks_boundary_identity() {
             .expect("current identity should verify the boundary");
 
         verifier
-            .decode_dkg_outcome_and_register_boundary(boundary.header().extra_data().as_ref())
+            .decode_dkg_outcome_and_register_boundary(
+                boundary.header().extra_data().as_ref(),
+                Epoch::new(1),
+            )
             .expect("boundary should install the next identity");
 
-        let block = make_block(EPOCH_LENGTH.get(), None);
         let finalization = make_finalization(&block, Epoch::new(1), &next.schemes);
         let certified = make_certified_block(block, &finalization);
         verifier
@@ -148,6 +159,14 @@ fn advanced_identity_retires_the_previous_fallback() {
             FixedEpocher::new(EPOCH_LENGTH),
         );
 
+        let epoch = Epoch::new(2);
+        let block = make_block(epoch.get() * EPOCH_LENGTH.get(), None);
+        let old_certificate = make_finalization(&block, epoch, &retired.schemes);
+        let old_certified = make_certified_block(block.clone(), &old_certificate);
+        verifier
+            .decode_and_verify(&mut context, &old_certified)
+            .expect("the fallback is available before observing the rotation");
+
         assert!(verifier.advance_network_identity(NetworkIdentity {
             from_epoch: 1,
             identity: *rotated.outcome.network_identity(),
@@ -164,13 +183,9 @@ fn advanced_identity_retires_the_previous_fallback() {
         }));
         assert_eq!(verifier.network_identity().from_epoch, 1);
 
-        // Epoch 2 has no registered scheme, so it falls back to the advanced identity.
-        let height = 2 * EPOCH_LENGTH.get();
-        let block = make_block(height, None);
-        let forged = make_finalization(&block, Epoch::new(2), &retired.schemes);
-        let forged = make_certified_block(block.clone(), &forged);
+        // Retirement must also remove the older key cached while verifying epoch 2.
         assert!(matches!(
-            verifier.decode_and_verify(&mut context, &forged),
+            verifier.decode_and_verify(&mut context, &old_certified),
             Err(Error::CertificateVerification(
                 super::CertificateVerificationError::FallbackVerificationFailed
             ))

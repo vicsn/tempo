@@ -1,5 +1,4 @@
 use alloy_consensus::BlockHeader as _;
-use commonware_codec::ReadExt as _;
 use commonware_consensus::{
     Epochable as _, Heightable as _, marshal,
     simplex::types::Activity,
@@ -8,7 +7,7 @@ use commonware_consensus::{
 use commonware_cryptography::Digested;
 use commonware_runtime::{Clock, ContextCell, Metrics, Spawner, Storage, spawn_cell};
 use commonware_utils::Acknowledgement as _;
-use eyre::{OptionExt as _, Report, WrapErr as _, ensure};
+use eyre::{OptionExt as _, Report, WrapErr as _};
 use rand_core::{CryptoRng, Rng};
 use tempo_chainspec::NetworkIdentity;
 use tempo_dkg_onchain_artifacts::OnchainDkgOutcome;
@@ -20,7 +19,7 @@ use super::{Config, ExecutionProvider, Mailbox, Marshal, ingress::Message};
 use crate::{
     consensus::Block,
     finalization_verifier::{
-        CertificateVerificationError, Error as VerificationError, FinalizationVerifier,
+        CertificateVerificationError, Error as VerificationError, FinalizationVerifier, rules,
     },
     gossip::{Certificate, CertificateError},
 };
@@ -122,28 +121,15 @@ where
             )
         })?;
 
-    let claimed_epoch =
-        OnchainDkgOutcome::read(&mut commonware_codec::Copying(boundary_header.extra_data().as_ref()))
-            .wrap_err_with(|| {
-                format!(
-                    "the last boundary (`{startup_execution_boundary}`) block header did not contain a DKG outcome"
-                )
-            })?
-            .epoch();
-    ensure!(
-        claimed_epoch == boundary_outcome_epoch,
-        "the last boundary (`{startup_execution_boundary}`) contains an outcome for epoch \
-         `{claimed_epoch}`, expected epoch `{boundary_outcome_epoch}`",
-    );
-
     let verifier = FinalizationVerifier::new(network_identity, config.epoch_strategy.clone())
         .with_scheme_provider(config.scheme_provider.clone());
     let outcome = verifier
-        .decode_dkg_outcome_and_register_boundary(boundary_header.extra_data().as_ref())
+        .decode_dkg_outcome_and_register_boundary(
+            boundary_header.extra_data().as_ref(),
+            boundary_outcome_epoch,
+        )
         .wrap_err_with(|| {
-            format!(
-                "the last boundary (`{startup_execution_boundary}`) block header did not contain a DKG outcome"
-            )
+            format!("invalid DKG outcome in the last boundary (`{startup_execution_boundary}`)")
         })?;
 
     let actor = Driver {
@@ -274,25 +260,12 @@ where
             };
 
             let extra_data = boundary_block.inner().header().extra_data();
-            let claimed_epoch =
-                OnchainDkgOutcome::read(&mut commonware_codec::Copying(extra_data.as_ref()))
-                    .wrap_err_with(|| {
-                        format!(
-                            "the boundary block at height `{last_consensus_boundary}` \
-                            contained no or a malformed DKG outcome"
-                        )
-                    })?
-                    .epoch();
-            ensure!(
-                claimed_epoch == boundary_epoch.next(),
-                "the boundary block at height `{last_consensus_boundary}` contains an outcome for \
-                 epoch `{claimed_epoch}`, expected the next epoch `{}`",
-                boundary_epoch.next(),
-            );
-
             let onchain_outcome = self
                 .verifier
-                .decode_dkg_outcome_and_register_boundary(extra_data.as_ref())
+                .decode_dkg_outcome_and_register_boundary(
+                    extra_data.as_ref(),
+                    boundary_epoch.next(),
+                )
                 .wrap_err_with(|| {
                     format!(
                         "the boundary block at height `{last_consensus_boundary}` \
@@ -511,20 +484,15 @@ where
             .containing(block.height())
             .expect("strategy valid for all heights");
 
-        if epoch_info.last() == block.height() {
+        if rules::is_epoch_end(block.height().get(), epoch_info.last().get()) {
+            // Only Marshal's finalized delivery can install a live boundary identity.
             let onchain_outcome = self
                 .verifier
                 .decode_dkg_outcome_and_register_boundary(
                     block.inner().header().extra_data().as_ref(),
+                    epoch_info.epoch().next(),
                 )
-                .expect("boundary blocks must contain DKG outcomes");
-
-            // Prevent an outcome from advancing the persisted trust anchor to an arbitrary epoch.
-            assert_eq!(
-                onchain_outcome.epoch(),
-                epoch_info.epoch().next(),
-                "boundary outcome must describe the next epoch",
-            );
+                .expect("finalized boundary must contain the succeeding epoch's DKG outcome");
 
             let configured_identity = &self.config.network_identity;
             if onchain_outcome.epoch >= configured_identity.from_epoch

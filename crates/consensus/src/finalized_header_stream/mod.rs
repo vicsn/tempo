@@ -17,7 +17,6 @@ use alloy_primitives::B256;
 use alloy_provider::Provider;
 use alloy_rpc_types_eth::{BlockNumHash, BlockNumberOrTag};
 use alloy_transport::TransportError;
-use commonware_codec::ReadExt as _;
 use commonware_consensus::types::{Epoch, Epocher as _, FixedEpocher, Height};
 use futures::{Stream, StreamExt as _, TryStreamExt as _, stream};
 use rand::rngs::StdRng;
@@ -28,7 +27,7 @@ use tempo_node::rpc::consensus::{CertifiedBlock, Query};
 use tempo_primitives::TempoHeader;
 use tracing::{info, instrument, warn};
 
-use crate::finalization_verifier::{Error as VerificationError, FinalizationVerifier};
+use crate::finalization_verifier::{Error as VerificationError, FinalizationVerifier, rules};
 
 #[cfg(test)]
 mod test;
@@ -260,12 +259,15 @@ where
                 .epoch_strategy
                 .containing(Height::new(header.number()))
                 .ok_or(Error::RangeOverflow)?;
-            if info.last().get() != header.number() {
+            if !rules::is_epoch_end(header.number(), info.last().get()) {
                 continue;
             }
             let onchain_outcome = self
                 .verifier
-                .decode_dkg_outcome_and_register_boundary(header.extra_data().as_ref())
+                .decode_dkg_outcome_and_register_boundary(
+                    header.extra_data().as_ref(),
+                    info.epoch().next(),
+                )
                 .map_err(|error| Error::MalformedBoundary {
                     height: header.number(),
                     reason: error.to_string(),
@@ -391,13 +393,14 @@ async fn verifier_from_start<P>(
 where
     P: Provider<TempoNetwork>,
 {
-    let boundary = latest_boundary_at_or_before(strategy, start.number)?;
+    let (boundary, expected_epoch) = latest_boundary_at_or_before(strategy, start.number)?;
     let headers = rpc.fetch_and_validate_headers(boundary, start).await?;
     let boundary_header = headers
         .first()
         .expect("a non-empty inclusive range always returns a header");
-    let outcome = tempo_dkg_onchain_artifacts::OnchainDkgOutcome::read(
-        &mut commonware_codec::Copying(boundary_header.extra_data().as_ref()),
+    let outcome = FinalizationVerifier::decode_boundary(
+        boundary_header.extra_data().as_ref(),
+        expected_epoch,
     )
     .map_err(|error| Error::MalformedBoundary {
         height: boundary_header.number(),
@@ -413,19 +416,22 @@ where
     ))
 }
 
-fn latest_boundary_at_or_before(strategy: &FixedEpocher, height: u64) -> Result<u64, Error> {
+fn latest_boundary_at_or_before(
+    strategy: &FixedEpocher,
+    height: u64,
+) -> Result<(u64, Epoch), Error> {
     let info = strategy
         .containing(Height::new(height))
         .ok_or(Error::RangeOverflow)?;
     if info.last().get() == height {
-        return Ok(height);
+        return Ok((height, info.epoch().next()));
     }
     let Some(previous) = info.epoch().previous() else {
-        return Ok(0);
+        return Ok((0, Epoch::zero()));
     };
     strategy
         .last(previous)
-        .map(Height::get)
+        .map(|height| (height.get(), info.epoch()))
         .ok_or(Error::RangeOverflow)
 }
 

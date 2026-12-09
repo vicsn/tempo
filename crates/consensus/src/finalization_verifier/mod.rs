@@ -7,11 +7,9 @@ use commonware_codec::{DecodeExt as _, ReadExt as _};
 use commonware_consensus::{
     Epochable as _,
     simplex::{scheme::bls12381_threshold::vrf::Scheme, types::Finalization},
-    types::{Epocher as _, FixedEpocher, Height},
+    types::{Epoch, Epocher as _, FixedEpocher, Height},
 };
-use commonware_cryptography::{
-    bls12381::primitives::variant::MinSig, certificate::Provider as _, ed25519::PublicKey,
-};
+use commonware_cryptography::{bls12381::primitives::variant::MinSig, ed25519::PublicKey};
 use commonware_parallel::Sequential;
 use rand_core::CryptoRng;
 use reth_consensus::ConsensusError;
@@ -22,6 +20,8 @@ use tempo_node::rpc::consensus::CertifiedBlock;
 
 use crate::{config::NAMESPACE, consensus::Digest, epoch::SchemeProvider};
 
+pub(crate) mod rules;
+
 #[cfg(test)]
 mod test;
 
@@ -30,7 +30,6 @@ mod test;
 /// A caller following the chain should pass each finalized epoch-boundary block to
 /// [`Self::decode_dkg_outcome_and_register_boundary`] before verifying certificates from the next
 /// epoch.
-#[derive(Clone)]
 pub(crate) struct FinalizationVerifier {
     scheme_provider: SchemeProvider,
     network_identity: NetworkIdentity,
@@ -80,6 +79,8 @@ impl FinalizationVerifier {
             return false;
         }
 
+        self.scheme_provider
+            .retire_fallbacks(Epoch::new(identity.from_epoch));
         self.network_scheme = Arc::new(Scheme::certificate_verifier(NAMESPACE, identity.identity));
         self.network_identity = identity;
         true
@@ -92,12 +93,28 @@ impl FinalizationVerifier {
     pub(crate) fn decode_dkg_outcome_and_register_boundary(
         &self,
         extra_data: &[u8],
-    ) -> Result<OnchainDkgOutcome, commonware_codec::Error> {
-        let outcome = OnchainDkgOutcome::read(&mut commonware_codec::Copying(extra_data))?;
+        expected_epoch: Epoch,
+    ) -> Result<OnchainDkgOutcome, BoundaryError> {
+        let outcome = Self::decode_boundary(extra_data, expected_epoch)?;
         self.scheme_provider.register(
             outcome.epoch(),
             Scheme::certificate_verifier(NAMESPACE, *outcome.network_identity()),
         );
+        Ok(outcome)
+    }
+
+    /// Decode an outcome and require that it introduces the expected epoch.
+    pub(crate) fn decode_boundary(
+        extra_data: &[u8],
+        expected_epoch: Epoch,
+    ) -> Result<OnchainDkgOutcome, BoundaryError> {
+        let outcome = OnchainDkgOutcome::read(&mut commonware_codec::Copying(extra_data))?;
+        if !rules::binds_outcome(expected_epoch.get(), outcome.epoch().get()) {
+            return Err(BoundaryError::EpochMismatch {
+                expected: expected_epoch,
+                actual: outcome.epoch(),
+            });
+        }
         Ok(outcome)
     }
 
@@ -117,23 +134,27 @@ impl FinalizationVerifier {
         let finalization = Finalization::<Scheme<PublicKey, MinSig>, Digest>::decode(bytes)
             .map_err(|error| Error::MalformedCertificate(error.into()))?;
 
-        if finalization.proposal.payload.0 != certified.block.hash() {
-            return Err(Error::BlockDigestMismatch);
-        }
-
-        let epoch = finalization.epoch();
         let height = certified.block.number();
-        let expected_epoch = self
+        let block_epoch = self
             .epoch_strategy
             .containing(Height::new(height))
-            .ok_or(Error::HeightOutOfRange { height })?
-            .epoch();
-        if epoch != expected_epoch {
-            return Err(Error::EpochMismatch {
-                height,
-                expected: expected_epoch.get(),
-                actual: epoch.get(),
-            });
+            .map(|info| info.epoch().get());
+        let certificate_epoch = finalization.epoch().get();
+        match rules::bind_block(
+            finalization.proposal.payload.0 == certified.block.hash(),
+            block_epoch,
+            certificate_epoch,
+        ) {
+            rules::Binding::Match => {}
+            rules::Binding::DigestMismatch => return Err(Error::BlockDigestMismatch),
+            rules::Binding::HeightOutOfRange => return Err(Error::HeightOutOfRange { height }),
+            rules::Binding::EpochMismatch(expected) => {
+                return Err(Error::EpochMismatch {
+                    height,
+                    expected,
+                    actual: certificate_epoch,
+                });
+            }
         }
 
         self.verify_certificate(rng, &finalization)?;
@@ -148,9 +169,9 @@ impl FinalizationVerifier {
         finalization: &Finalization<Scheme<PublicKey, MinSig>, Digest>,
     ) -> Result<(), CertificateVerificationError> {
         let epoch = finalization.epoch();
-        let (scheme, used_network_identity) = match self.scheme_provider.scheme(epoch) {
+        let (scheme, used_network_identity) = match self.scheme_provider.registered_scheme(epoch) {
             Some(scheme) => (scheme, false),
-            None if epoch.get() >= self.network_identity.from_epoch => {
+            None if rules::allows_fallback(epoch.get(), self.network_identity.from_epoch) => {
                 (self.network_scheme.clone(), true)
             }
             None => {
@@ -172,11 +193,20 @@ impl FinalizationVerifier {
         // Marshal verifies the certificate again while installing a floor, so retain a
         // successfully used network-identity fallback under the certificate's epoch.
         if used_network_identity {
-            self.scheme_provider.register(epoch, (*scheme).clone());
+            self.scheme_provider.cache_fallback(epoch, scheme);
         }
 
         Ok(())
     }
+}
+
+/// Why an expected boundary outcome could not be installed.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum BoundaryError {
+    #[error(transparent)]
+    Codec(#[from] commonware_codec::Error),
+    #[error("boundary outcome describes epoch `{actual}`, expected epoch `{expected}`")]
+    EpochMismatch { expected: Epoch, actual: Epoch },
 }
 
 /// Why an already decoded certificate could not be verified.

@@ -5,16 +5,22 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use crate::finalization_verifier::rules::retain_scope;
 use commonware_consensus::{simplex::scheme::bls12381_threshold::vrf::Scheme, types::Epoch};
 use commonware_cryptography::{
     bls12381::primitives::variant::MinSig,
     certificate::{Provider, Scoped},
     ed25519::PublicKey,
 };
+
+struct Entry {
+    scheme: Arc<Scheme<PublicKey, MinSig>>,
+    fallback: bool,
+}
+
 #[derive(Clone)]
-#[expect(clippy::type_complexity)]
 pub(crate) struct SchemeProvider {
-    inner: Arc<Mutex<HashMap<Epoch, Arc<Scheme<PublicKey, MinSig>>>>>,
+    inner: Arc<Mutex<HashMap<Epoch, Entry>>>,
 }
 
 impl SchemeProvider {
@@ -24,22 +30,58 @@ impl SchemeProvider {
         }
     }
 
-    /// Replace an epoch's scheme only if its network identity is unchanged.
+    /// Register an authenticated scheme, replacing any speculative fallback.
     ///
-    /// Panics if the epoch already has a scheme with a different network identity.
+    /// Panics if an authenticated scheme for the epoch already has a different identity.
     pub(crate) fn register(&self, epoch: Epoch, scheme: Scheme<PublicKey, MinSig>) -> bool {
         let mut schemes = self.inner.lock().unwrap();
-        if let Some(existing) = schemes.get(&epoch) {
+        if let Some(existing) = schemes.get(&epoch)
+            && !existing.fallback
+        {
             assert_eq!(
-                existing.identity(),
+                existing.scheme.identity(),
                 scheme.identity(),
                 "network identity mismatch in epoch `{epoch}`: registered `{}`, got `{}`; \
                 refusing to replace registered scheme",
-                existing.identity(),
+                existing.scheme.identity(),
                 scheme.identity(),
             );
         }
-        schemes.insert(epoch, Arc::new(scheme)).is_none()
+        schemes
+            .insert(
+                epoch,
+                Entry {
+                    scheme: Arc::new(scheme),
+                    fallback: false,
+                },
+            )
+            .is_none()
+    }
+
+    /// Read an authenticated scope for choosing a verifier.
+    pub(crate) fn registered_scheme(&self, epoch: Epoch) -> Option<Arc<Scheme<PublicKey, MinSig>>> {
+        self.inner
+            .lock()
+            .unwrap()
+            .get(&epoch)
+            .filter(|entry| !entry.fallback)
+            .map(|entry| entry.scheme.clone())
+    }
+
+    /// Make a successful speculative verification available to Marshal.
+    pub(crate) fn cache_fallback(&self, epoch: Epoch, scheme: Arc<Scheme<PublicKey, MinSig>>) {
+        self.inner.lock().unwrap().entry(epoch).or_insert(Entry {
+            scheme,
+            fallback: true,
+        });
+    }
+
+    /// Evict speculative schemes in the range superseded by an authenticated rotation.
+    pub(crate) fn retire_fallbacks(&self, rotation: Epoch) {
+        self.inner
+            .lock()
+            .unwrap()
+            .retain(|epoch, entry| retain_scope(entry.fallback, epoch.get(), rotation.get()));
     }
 
     pub(crate) fn delete(&self, epoch: &Epoch) -> bool {
@@ -56,8 +98,7 @@ impl Provider for SchemeProvider {
             .lock()
             .unwrap()
             .get(&scope)
-            .cloned()
-            .map(Scoped::scheme)
+            .map(|entry| Scoped::scheme(entry.scheme.clone()))
     }
 }
 
