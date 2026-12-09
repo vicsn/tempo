@@ -1333,7 +1333,7 @@ where
         &self,
         round: Round,
         parent: Digest,
-    ) -> futures::channel::oneshot::Receiver<TempoBuiltPayload> {
+    ) -> futures::channel::oneshot::Receiver<crate::executor::BuiltProposal> {
         self.build_with_attributes(round, parent, attributes())
     }
 
@@ -1342,7 +1342,7 @@ where
         round: Round,
         parent: Digest,
         attributes: TempoPayloadAttributes,
-    ) -> futures::channel::oneshot::Receiver<TempoBuiltPayload> {
+    ) -> futures::channel::oneshot::Receiver<crate::executor::BuiltProposal> {
         self.request_build(round, parent, attributes, None)
     }
 
@@ -1354,7 +1354,7 @@ where
         parent: Digest,
         attributes: TempoPayloadAttributes,
         deferred_ceremony_output: DeferredCeremonyOutput,
-    ) -> futures::channel::oneshot::Receiver<TempoBuiltPayload> {
+    ) -> futures::channel::oneshot::Receiver<crate::executor::BuiltProposal> {
         self.request_build(round, parent, attributes, Some(deferred_ceremony_output))
     }
 
@@ -1364,7 +1364,7 @@ where
         parent: Digest,
         attributes: TempoPayloadAttributes,
         deferred_ceremony_output: Option<DeferredCeremonyOutput>,
-    ) -> futures::channel::oneshot::Receiver<TempoBuiltPayload> {
+    ) -> futures::channel::oneshot::Receiver<crate::executor::BuiltProposal> {
         let parent_view = if parent == GENESIS {
             0
         } else {
@@ -1372,11 +1372,11 @@ where
         };
         self.mailbox
             .build_proposal(
-                Context {
+                Arc::new(Context {
                     round,
                     leader: tempo_primitives::ed25519::PublicKey::from_seed(42).to_inner(),
                     parent: (View::new(parent_view), parent),
-                },
+                }),
                 attributes,
                 deferred_ceremony_output,
             )
@@ -1388,14 +1388,14 @@ where
         round: Round,
         parent_view: u64,
         parent: Digest,
-    ) -> futures::channel::oneshot::Receiver<TempoBuiltPayload> {
+    ) -> futures::channel::oneshot::Receiver<crate::executor::BuiltProposal> {
         self.mailbox
             .build_proposal(
-                Context {
+                Arc::new(Context {
                     round,
                     leader: tempo_primitives::ed25519::PublicKey::from_seed(42).to_inner(),
                     parent: (View::new(parent_view), parent),
-                },
+                }),
                 attributes(),
                 None,
             )

@@ -8,7 +8,8 @@ Checked; nothing here is trusted.
 -/
 
 /--
-info: checked the claims [certified_application_witness,
+info: checked the claims [callback_preserves_checked_subject,
+ certified_application_witness,
  finalized_subject_is_valid,
  fresh_witness_has_passed_all_checks]
 of tempo_verification_fresh_validity.formal.claims

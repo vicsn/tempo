@@ -84,3 +84,20 @@ pub(crate) fn certified_application_witness<T: Bind>(
         Some(false)
     )
 }
+
+/// **An execution callback is specific to its checked subject.** (Safety.)
+/// The executor's verdict is forwarded unmodified exactly when the callback's
+/// block, parent and full consensus context match the pending request.
+pub(crate) fn callback_preserves_checked_subject(
+    input: &inputs::CallbackPreservesCheckedSubject,
+) -> bool {
+    let checked = &input.checked;
+    let returned = &input.returned;
+    let same_subject = checked.block == returned.block
+        && checked.parent == returned.parent
+        && checked.context == returned.context;
+    match returned.accept(checked, input.accepted) {
+        Some(accepted) => same_subject && accepted == input.accepted,
+        None => !same_subject,
+    }
+}

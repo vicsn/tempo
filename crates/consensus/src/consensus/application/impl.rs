@@ -1,7 +1,7 @@
 //! Tempo's block building and verification.
 
 use std::{
-    sync::atomic::AtomicU64,
+    sync::{Arc, atomic::AtomicU64},
     time::{Duration, Instant},
 };
 
@@ -112,6 +112,7 @@ impl Inner {
             parent.view = %context.parent.0,
             parent.digest = %context.parent.1,
             parent.height = %parent.height(),
+            proposer = %context.leader,
         ),
         err(level = Level::WARN),
     )]
@@ -124,6 +125,8 @@ impl Inner {
     ) -> eyre::Result<Block> {
         self.executor
             .report_pending_head(context.round, context.parent)?;
+
+        ensure_resolved_parent(parent, context.parent.1)?;
 
         let Context {
             round,
@@ -213,23 +216,21 @@ impl Inner {
         // because the proposal was cancelled) tells it that the payload is
         // no longer wanted.
         let payload_build_start = Instant::now();
-        let payload = self
+        let expected_context = Arc::new(Context {
+            round,
+            leader,
+            parent: (parent_view, parent_digest),
+        });
+        let built = self
             .executor
-            .build_proposal(
-                Context {
-                    round,
-                    leader,
-                    parent: (parent_view, parent_digest),
-                },
-                attrs,
-                ceremony_output,
-            )?
+            .build_proposal(Arc::clone(&expected_context), attrs, ceremony_output)?
             .await
             .wrap_err(
                 "executor dropped the payload channel: the build failed (the \
                 executor logs the cause) or the executor shut down",
             )?;
 
+        let payload = built.into_payload(&expected_context)?;
         let payload_build_elapsed = payload_build_start.elapsed();
         let payload_validation_work_elapsed = payload.validation_work_duration();
         let validation_latency_elapsed = payload.validation_latency_duration();
@@ -299,6 +300,7 @@ impl Inner {
             })
         );
 
+        debug!(proposal.digest = %proposal.digest(), "fresh application build checks passed");
         Ok(proposal)
     }
 
@@ -334,7 +336,7 @@ impl Inner {
         &self,
         block: &Block,
         context: &Context<Digest, PublicKey>,
-    ) -> eyre::Result<Option<OnchainDkgOutcome>> {
+    ) -> eyre::Result<CheckedHeader<Option<OnchainDkgOutcome>>> {
         let round = context.round;
         let proposer = &context.leader;
 
@@ -356,7 +358,7 @@ impl Inner {
                         "failed decoding extra data header as DKG ceremony \
                         outcome; cannot verify end of epoch block",
                     )?;
-            return Ok(Some(proposed_outcome));
+            return Ok(CheckedHeader::new(Some(proposed_outcome)));
         }
 
         if !block.header().extra_data().is_empty() {
@@ -379,7 +381,7 @@ impl Inner {
             );
         }
 
-        Ok(None)
+        Ok(CheckedHeader::new(None))
     }
 
     /// Checks that a boundary block contains the DKG outcome that this node
@@ -570,6 +572,10 @@ where
                 warn!("ancestry ended before yielding the parent; abstaining");
                 return std::future::pending().await;
             };
+            if let Err(error) = ensure_resolved_parent(&parent, context.parent.1) {
+                warn!(%error, "ancestry supplied a different parent; abstaining");
+                return std::future::pending().await;
+            }
             let ceremony = self.dkg_manager.subscribe_dkg_ceremony(parent.clone());
             Some((parent, ceremony))
         } else {
@@ -577,7 +583,7 @@ where
         };
 
         let header = match self.verify_header(block.inner(), &context).await {
-            Ok(header) => CheckedHeader::new(header),
+            Ok(header) => header,
             Err(reason) => {
                 warn!(%reason, "header could not be verified; failing block");
                 return false;
@@ -615,7 +621,7 @@ where
         // Only a boundary block carries a DKG outcome. Compare it after
         // `verify_block`: our outcome reads the parent's state, which the
         // engine has only once it has executed the block.
-        match proposed_outcome {
+        let verified = match proposed_outcome {
             None => true,
             Some(outcome) => {
                 let (parent, ceremony) =
@@ -632,7 +638,11 @@ where
                         .is_ok()
                 }
             }
+        };
+        if verified {
+            debug!("fresh application verification passed");
         }
+        verified
     }
 }
 
@@ -738,6 +748,17 @@ impl Reporter for Inner {
         }
         Feedback::Ok
     }
+}
+
+/// Checks that ancestry supplied the block selected by consensus and its actual digest.
+fn ensure_resolved_parent(parent: &Digested<Block>, expected: Digest) -> eyre::Result<()> {
+    ensure!(
+        parent.digest() == expected && parent.inner().digest() == expected,
+        "resolved parent {} does not match {expected} (ancestry digest {})",
+        parent.inner().digest(),
+        parent.digest(),
+    );
+    Ok(())
 }
 
 /// Decodes the DKG outcome in a boundary block's `extra_data` after checking its size.
@@ -859,7 +880,7 @@ fn deferred_ceremony_output(
     DeferredCeremonyOutput::new(move |parent| {
         async move {
             ensure!(
-                parent.digest() == parent_digest,
+                parent.digest() == parent_digest && parent.inner().digest() == parent_digest,
                 "the executor built on `{}`, but the DKG ceremony was requested \
                 for `{parent_digest}`",
                 parent.digest(),
@@ -938,6 +959,25 @@ mod tests {
                 block.digest(),
                 Some(context),
             ),
+        );
+    }
+
+    #[test_case::test_case(false)]
+    #[test_case::test_case(true)]
+    fn resolved_parent_requires_the_selected_digest_and_body(relabel: bool) {
+        let block = Block::from_execution_block_unchecked(SealedBlock::seal_slow(
+            tempo_primitives::Block::default(),
+        ));
+        let actual = block.digest();
+        let other = Digest(B256::repeat_byte(1));
+        ensure_resolved_parent(&block.clone().into(), actual).unwrap();
+        let expected = if relabel { other } else { actual };
+        let parent = Digested::precomputed(block, other);
+        assert_eq!(
+            ensure_resolved_parent(&parent, expected)
+                .unwrap_err()
+                .to_string(),
+            format!("resolved parent {actual} does not match {expected} (ancestry digest {other})"),
         );
     }
 

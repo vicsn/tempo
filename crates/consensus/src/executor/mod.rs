@@ -33,6 +33,8 @@ mod ingress;
 pub(crate) use actor::Actor;
 use eyre::{OptionExt as _, WrapErr as _};
 use futures::channel::mpsc;
+#[cfg(test)]
+pub(crate) use ingress::BuiltProposal;
 pub(crate) use ingress::{DeferredCeremonyOutput, Mailbox};
 
 use crate::consensus::{Digest, block::Block};

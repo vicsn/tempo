@@ -3,9 +3,25 @@
 The claims exercise the [application validity decisions](../../crates/consensus/src/consensus/application/validity.rs)
 used by [`Inner::build` and `Inner::verify_header`](../../crates/consensus/src/consensus/application/impl.rs).
 Both call `fresh_binding_matches` to compare the execution parent and full stamped
-Tempo consensus context. Verification also uses `CheckedHeader::new` and
-`CheckedHeader::executed` to carry the boundary verdict through execution.
-See the [verification guide](../README.md) for the method.
+Tempo consensus context. `CheckedHeader` carries the header verdict across the
+execution callback. See the [verification guide](../README.md) for the method.
+
+The [executor actor](../../crates/consensus/src/executor/actor.rs) carries the
+verification context in its ancestry walk and tags its answer with the target's
+actual sealed block digest and header parent. Only a VALID answer for the
+walk's target can produce an affirmative result. The
+[mailbox](../../crates/consensus/src/executor/ingress.rs) independently records
+the expected proposal digest, selected execution parent and full context before
+sending the request. The extracted `CallbackSubject::accept` supplies its reply
+gate. A crossed callback leaves verification pending like an unavailable
+executor. This also protects requests joined onto an existing execution walk.
+
+The same actor carries the identity of each build request through forkchoice,
+payload-ID resolution and the build reply. Tempo checks that identity before
+using the returned payload, even when two requests share identical consensus
+context. It then constructs the block and checks the payload's own parent and
+stamped context. Build and verification success each emit a trace under the
+proposal's context.
 
 ## What an auditor reads
 
@@ -20,6 +36,7 @@ See the [verification guide](../README.md) for the method.
 
 | Property | Claims | Kind |
 | --- | --- | --- |
+| An execution callback forwards its verdict unchanged exactly when its proposal, execution parent and full context match the request. | `callback_preserves_checked_subject` | Safety |
 | An eligible fresh witness records each applicable check. | `fresh_witness_has_passed_all_checks` | Safety |
 | The witness checks the finalized subject or two block identities open the same commitment. | `finalized_subject_is_valid` | Safety |
 | An admitted finalize quorum and its observations supply a checked witness or commitment collision. | `certified_application_witness` | Safety |
@@ -64,18 +81,20 @@ See the [verification guide](../README.md) for the method.
 - For a remote proposal, the application uses one yielded `block` throughout
   `Inner::verify`. `verify_header` checks its binding and checks dealer data
   or decodes the boundary outcome. `verify_block` submits that block to the
-  executor and an affirmative verdict proceeds through the timestamp wait.
-  `Ok(None)` rejects and an unavailable executor abstains by remaining pending.
-  A boundary proposal needs the resolved parent from the same ancestry, and a
-  successful DKG result comparison. Before T15 the comparison includes the
+  executor and a subject-matched affirmative verdict proceeds through the
+  timestamp wait. `Ok(None)` rejects and an unavailable executor abstains by
+  remaining pending. A boundary proposal requires the selected parent from the
+  same ancestry before subscribing to the ceremony, and a successful DKG
+  result comparison. Before T15 the comparison includes the
   outcome derived from parent state. From T15 execution checks the
   state-derived fields and consensus compares the ceremony output.
 - For a locally built proposal, the application relies on an honest local
   builder operating on the resolved execution parent. `Inner::build` supplies
   the timestamp, context, and dealer data or a ceremony output tied to that
-  parent. The payload builder executes and assembles the payload, and the
-  returned payload passes the fallible block constructor and the binding
-  check. The builder does not replay the remote verifier. Equivalence of the
+  parent. Tempo checks the ancestry digest and the actual resolved parent hash.
+  The payload builder executes and assembles the payload, and the returned
+  payload passes the request identity check, the fallible block constructor and
+  the binding check. The builder does not replay the remote verifier. Equivalence of the
   built payload's applicable header, execution, and DKG validity to the remote
   validity contract remains a refinement premise.
 
@@ -84,9 +103,9 @@ See the [verification guide](../README.md) for the method.
 | Gap | Why |
 | --- | --- |
 | Genesis and re-proposals | Boundary re-proposals reuse earlier evidence, including the inferred branch when recovery has only embedded context. The claims apply to fresh proposals. |
-| Signature verification and callback attribution | The application observations and indexed shares model authenticated signers tied to the same proposal and time. |
+| Attribution to an authenticated vote or certificate share | The proof assumes that each model receipt is the corresponding signer's production observation before the indicated vote. The executor reply identity gate does not instantiate this signer and timing premise. |
 | Full coding-commitment binding | Coded mode projects the execution digest from the voting commitment. Binding that commitment to reconstruction and context requires its own argument. |
-| Async orchestration, recovery, execution and builder correctness | The model takes the outcomes of the header, execution and DKG checks as observations. The build path relies on the builder contract above. |
+| Async orchestration, recovery, execution and builder correctness | The callback theorem covers the Rust forwarding decision on supplied identities. Tests exercise the real Tempo callback path, including reversed delivery. The model takes the underlying engine and DKG results as observations and relies on the builder contract above, including that payload-ID resolution yields the payload constructed under that ID. |
 
 ## Running it
 

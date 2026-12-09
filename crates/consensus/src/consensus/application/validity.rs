@@ -4,6 +4,34 @@ pub(super) fn fresh_binding_matches(parent_matches: bool, context_matches: bool)
     parent_matches && context_matches
 }
 
+/// Identity carried with an application callback.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub(crate) struct CallbackSubject<TDigest, TContext> {
+    /// Execution block submitted for verification.
+    pub(crate) block: TDigest,
+    /// Execution parent of that block.
+    pub(crate) parent: TDigest,
+    /// Full consensus context for the request.
+    pub(crate) context: TContext,
+}
+
+impl<TDigest: PartialEq, TContext: PartialEq> CallbackSubject<TDigest, TContext> {
+    /// Forwards a callback value only when it belongs to the expected subject.
+    pub(crate) fn accept<T>(&self, expected: &Self, value: T) -> Option<T> {
+        if self.block == expected.block
+            && fresh_binding_matches(
+                self.parent == expected.parent,
+                self.context == expected.context,
+            )
+        {
+            Some(value)
+        } else {
+            None
+        }
+    }
+}
+
 /// The header and the decoded boundary outcome belong to the proposal that
 /// will be submitted to execution. Only a successful header check creates it.
 pub(super) struct CheckedHeader<T>(T);

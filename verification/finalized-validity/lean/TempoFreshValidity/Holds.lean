@@ -8,6 +8,9 @@ Checked; nothing here is trusted.
 
 namespace tempo_verification_fresh_validity.formal.claims
 
+theorem callback_preserves_checked_subject.holds : claim% callback_preserves_checked_subject :=
+  proofs.callback_preserves_checked_subject_true
+
 theorem fresh_witness_has_passed_all_checks.holds : claim% fresh_witness_has_passed_all_checks :=
   proofs.fresh_witness_has_passed_all_checks_true
 

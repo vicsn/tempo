@@ -31,14 +31,86 @@ def validity.fresh_binding_matches
   then ok context_matches
   else ok false
 
+/-- [tempo_verification_fresh_validity::validity::{impl core::clone::Clone for tempo_verification_fresh_validity::validity::CallbackSubject<TDigest, TContext>}::clone]:
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 8:9-8:14
+    Visibility: public -/
+def validity.CallbackSubject.Insts.CoreCloneClone.clone
+  {TDigest : Type _} {TContext : Type _} (corecloneCloneInst : core.clone.Clone
+  TDigest) (corecloneCloneInst1 : core.clone.Clone TContext)
+  (self : validity.CallbackSubject TDigest TContext) :
+  RustM (validity.CallbackSubject TDigest TContext)
+  := do
+  let t ← corecloneCloneInst.clone self.block
+  let t1 ← corecloneCloneInst.clone self.parent
+  let t2 ← corecloneCloneInst1.clone self.context
+  ok { block := t, parent := t1, context := t2 }
+
+/-- Trait implementation: [tempo_verification_fresh_validity::validity::{impl core::clone::Clone for tempo_verification_fresh_validity::validity::CallbackSubject<TDigest, TContext>}]
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 8:9-8:14 -/
+@[reducible]
+def validity.CallbackSubject.Insts.CoreCloneClone {TDigest : Type _} {TContext
+  : Type _} (corecloneCloneInst : core.clone.Clone TDigest)
+  (corecloneCloneInst1 : core.clone.Clone TContext) : core.clone.Clone
+  (validity.CallbackSubject TDigest TContext) := {
+  clone := validity.CallbackSubject.Insts.CoreCloneClone.clone
+    corecloneCloneInst corecloneCloneInst1
+}
+
+/-- [tempo_verification_fresh_validity::validity::{impl core::fmt::Debug for tempo_verification_fresh_validity::validity::CallbackSubject<TDigest, TContext>}::fmt]:
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 8:16-8:21
+    Visibility: public -/
+def validity.CallbackSubject.Insts.CoreFmtDebug.fmt
+  {TDigest : Type _} {TContext : Type _} (corefmtDebugInst : core.fmt.Debug
+  TDigest) (corefmtDebugInst1 : core.fmt.Debug TContext)
+  (self : validity.CallbackSubject TDigest TContext) (f : core.fmt.Formatter) :
+  RustM ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ corefmtDebugInst self.block
+  let dyn1 := Dyn.mk _ corefmtDebugInst self.parent
+  let dyn2 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst1) self.context
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr "CallbackSubject")
+    (toStr "block") dyn (toStr "parent") dyn1 (toStr "context") dyn2
+
+/-- Trait implementation: [tempo_verification_fresh_validity::validity::{impl core::fmt::Debug for tempo_verification_fresh_validity::validity::CallbackSubject<TDigest, TContext>}]
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 8:16-8:21 -/
+@[reducible]
+def validity.CallbackSubject.Insts.CoreFmtDebug {TDigest : Type _} {TContext :
+  Type _} (corefmtDebugInst : core.fmt.Debug TDigest) (corefmtDebugInst1 :
+  core.fmt.Debug TContext) : core.fmt.Debug (validity.CallbackSubject TDigest
+  TContext) := {
+  fmt := validity.CallbackSubject.Insts.CoreFmtDebug.fmt corefmtDebugInst
+    corefmtDebugInst1
+}
+
+/-- [tempo_verification_fresh_validity::validity::{tempo_verification_fresh_validity::validity::CallbackSubject<TDigest, TContext>}::accept]:
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 21:4-32:5 -/
+def validity.CallbackSubject.accept
+  {TDigest : Type _} {TContext : Type _} {T : Type _} (corecmpPartialEqInst :
+  core.cmp.PartialEq TDigest TDigest) (corecmpPartialEqInst1 :
+  core.cmp.PartialEq TContext TContext)
+  (self : validity.CallbackSubject TDigest TContext)
+  (expected : validity.CallbackSubject TDigest TContext) (value : T) :
+  RustM (Option T)
+  := do
+  let b ← corecmpPartialEqInst.eq self.block expected.block
+  if b
+  then
+    let b1 ← corecmpPartialEqInst.eq self.parent expected.parent
+    let b2 ← corecmpPartialEqInst1.eq self.context expected.context
+    let b3 ← validity.fresh_binding_matches b1 b2
+    if b3
+    then ok (some value)
+    else ok none
+  else ok none
+
 /-- [tempo_verification_fresh_validity::validity::{tempo_verification_fresh_validity::validity::CheckedHeader<T>}::new]:
-    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 12:4-14:5 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 40:4-42:5 -/
 def validity.CheckedHeader.new
   {T : Type _} (value : T) : RustM (validity.CheckedHeader T) := do
   ok value
 
 /-- [tempo_verification_fresh_validity::validity::{tempo_verification_fresh_validity::validity::CheckedHeader<T>}::executed]:
-    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 17:4-22:5 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 45:4-50:5 -/
 def validity.CheckedHeader.executed
   {T : Type _} {D : Type _} (self : validity.CheckedHeader T)
   (verdict : Option D) :
@@ -570,6 +642,29 @@ def formal.claims.certified_application_witness
                  then ok false
                  else ok true
   ok (¬ b)
+
+/-- [tempo_verification_fresh_validity::formal::claims::callback_preserves_checked_subject]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 91:0-103:1 -/
+def formal.claims.callback_preserves_checked_subject
+  (input : formal.claims.inputs.CallbackPreservesCheckedSubject) :
+  RustM Bool
+  := do
+  let same_subject ←
+    if input.checked.block = input.returned.block
+    then
+      if input.checked.parent = input.returned.parent
+      then ok (input.checked.context = input.returned.context)
+      else ok false
+    else ok false
+  let o ←
+    validity.CallbackSubject.accept core.cmp.PartialEqU64 core.cmp.PartialEqU64
+      input.returned input.checked input.accepted
+  match o with
+  | none => ok (¬ same_subject)
+  | some accepted =>
+    if same_subject
+    then ok (accepted = input.accepted)
+    else ok false
 
 /-- [tempo_verification_fresh_validity::formal::environment::model::evidence::{impl core::clone::Clone for tempo_verification_fresh_validity::formal::environment::model::evidence::Mode}::clone]:
     Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 5:9-5:14

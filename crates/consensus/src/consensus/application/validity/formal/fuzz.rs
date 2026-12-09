@@ -7,6 +7,7 @@ use super::{
 
 #[derive(arbitrary::Arbitrary)]
 pub enum Claim {
+    CallbackPreservesCheckedSubject(inputs::CallbackPreservesCheckedSubject),
     FreshWitnessHasPassedAllChecks(inputs::FreshWitnessHasPassedAllChecks),
     FinalizedSubjectIsValid(inputs::FinalizedSubjectIsValid),
     CertifiedApplicationWitness(inputs::CertifiedApplicationWitness),
@@ -22,6 +23,9 @@ impl Bind for Binding {
 
 pub fn check(claim: &Claim) -> bool {
     match claim {
+        Claim::CallbackPreservesCheckedSubject(input) => {
+            claims::callback_preserves_checked_subject(input)
+        }
         Claim::FreshWitnessHasPassedAllChecks(input) => {
             claims::fresh_witness_has_passed_all_checks(input)
         }

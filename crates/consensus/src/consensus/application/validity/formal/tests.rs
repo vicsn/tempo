@@ -2,17 +2,20 @@
 
 use super::{
     claims::{
-        certified_application_witness, finalized_subject_is_valid,
-        fresh_witness_has_passed_all_checks,
+        callback_preserves_checked_subject, certified_application_witness,
+        finalized_subject_is_valid, fresh_witness_has_passed_all_checks,
         inputs::{
-            CertifiedApplicationWitness, FinalizedSubjectIsValid, FreshWitnessHasPassedAllChecks,
+            CallbackPreservesCheckedSubject, CertifiedApplicationWitness, FinalizedSubjectIsValid,
+            FreshWitnessHasPassedAllChecks,
         },
     },
-    environment::{
-        model::quorum::{Round, review_finalization},
-        model::*,
+    environment::model::{
+        quorum::{Round, review_finalization},
+        *,
     },
 };
+use crate::validity::CallbackSubject;
+
 use commonware_verification_simplex::formal::environment::model::quorum::{
     Member, NotarizeReceipt,
 };
@@ -292,5 +295,26 @@ fn witness_transports_a_matching_subject_or_commitment_collision() {
             receipt: receipt(block, 8, Evidence::Built(checks())).unwrap(),
         };
         assert!(finalized_subject_is_valid(&Binding, &input));
+    }
+}
+
+#[test]
+fn callback_checks_every_identity_component_and_preserves_the_verdict() {
+    for flags in 0u64..16 {
+        assert!(callback_preserves_checked_subject(
+            &CallbackPreservesCheckedSubject {
+                checked: CallbackSubject {
+                    block: 0,
+                    parent: 0,
+                    context: 0
+                },
+                returned: CallbackSubject {
+                    block: flags & 1,
+                    parent: flags & 2,
+                    context: flags & 4,
+                },
+                accepted: flags & 8 != 0,
+            },
+        ));
     }
 }

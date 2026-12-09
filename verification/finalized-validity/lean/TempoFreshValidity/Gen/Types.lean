@@ -21,8 +21,15 @@ set_option maxRecDepth 2048
 
 namespace tempo_verification_fresh_validity
 
+/-- [tempo_verification_fresh_validity::validity::CallbackSubject]
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 10:0-17:1 -/
+structure validity.CallbackSubject (TDigest : Type _) (TContext : Type _) where
+  block : TDigest
+  parent : TDigest
+  context : TContext
+
 /-- [tempo_verification_fresh_validity::validity::CheckedHeader]
-    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 9:0-9:38 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 37:0-37:38 -/
 @[reducible]
 def validity.CheckedHeader (T : Type _) := T
 
@@ -60,7 +67,7 @@ inductive formal.environment.model.evidence.Mode where
 | Coded : formal.environment.model.evidence.Mode
 
 /-- [tempo_verification_fresh_validity::formal::claims::inputs::FreshWitnessHasPassedAllChecks]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 11:0-14:1
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 8:0-11:1
     Visibility: public -/
 structure formal.claims.inputs.FreshWitnessHasPassedAllChecks where
   mode : formal.environment.model.evidence.Mode
@@ -82,7 +89,7 @@ structure formal.environment.model.evidence.Receipt where
   evidence : formal.environment.model.evidence.Evidence
 
 /-- [tempo_verification_fresh_validity::formal::claims::inputs::FinalizedSubjectIsValid]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 17:0-21:1
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 14:0-18:1
     Visibility: public -/
 structure formal.claims.inputs.FinalizedSubjectIsValid where
   mode : formal.environment.model.evidence.Mode
@@ -98,7 +105,7 @@ structure formal.environment.model.quorum.Round where
   finalized : formal.environment.model.evidence.Subject
 
 /-- [tempo_verification_fresh_validity::formal::claims::inputs::CertifiedApplicationWitness]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 24:0-30:1
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 21:0-27:1
     Visibility: public -/
 structure formal.claims.inputs.CertifiedApplicationWitness where
   round : formal.environment.model.quorum.Round
@@ -107,6 +114,14 @@ structure formal.claims.inputs.CertifiedApplicationWitness where
   finalizers : alloc.vec.Vec Bool
   receipts : alloc.vec.Vec (Option formal.environment.model.evidence.Receipt)
   n : Std.U32
+
+/-- [tempo_verification_fresh_validity::formal::claims::inputs::CallbackPreservesCheckedSubject]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 30:0-34:1
+    Visibility: public -/
+structure formal.claims.inputs.CallbackPreservesCheckedSubject where
+  checked : validity.CallbackSubject Std.U64 Std.U64
+  returned : validity.CallbackSubject Std.U64 Std.U64
+  accepted : Bool
 
 /-- [tempo_verification_fresh_validity::formal::environment::model::evidence::ApplicationVote]
     Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 13:0-16:1 -/

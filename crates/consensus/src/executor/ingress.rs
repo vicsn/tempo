@@ -5,18 +5,20 @@ use commonware_consensus::{
     simplex::types::Context,
     types::{Round, View},
 };
-use commonware_cryptography::{Digested, ed25519::PublicKey};
-use eyre::WrapErr as _;
+use commonware_cryptography::{Digested, Digestible as _, ed25519::PublicKey};
+use eyre::{OptionExt as _, WrapErr as _, ensure};
 use futures::{
     channel::{mpsc, oneshot},
     future::BoxFuture,
 };
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tempo_dkg_onchain_artifacts::CeremonyOutput;
 use tempo_payload_types::{TempoBuiltPayload, TempoPayloadAttributes};
 use tracing::Span;
 
-use crate::consensus::{Digest, block::Block};
+use crate::consensus::{Digest, application::validity::CallbackSubject, block::Block};
+
+type VerificationSubject = CallbackSubject<Digest, Context<Digest, PublicKey>>;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Mailbox {
@@ -43,12 +45,17 @@ impl Mailbox {
     /// as needed. The newest context's parent selects the pending head.
     ///
     /// Returns the time spent in engine calls for a valid block, `None` for an
-    /// invalid block, or an error if verification could not complete.
+    /// invalid block, or an error if verification could not complete for this request.
     pub(crate) async fn verify_block(
         &self,
         context: Context<Digest, PublicKey>,
         block: Digested<Block>,
     ) -> eyre::Result<Option<Duration>> {
+        let expected = VerificationSubject {
+            block: block.digest(),
+            parent: context.parent.1,
+            context: context.clone(),
+        };
         let (response, rx) = oneshot::channel();
         self.inner
             .unbounded_send(Message::in_current_span(VerifyBlock {
@@ -57,9 +64,12 @@ impl Mailbox {
                 response,
             }))
             .wrap_err("failed sending validate-block request to agent, this means it exited")?;
-        rx.await.wrap_err(
+        let receipt = rx.await.wrap_err(
             "executor dropped the validation response channel: the request was \
             stale, validation failed, or the executor shut down",
+        )?;
+        receipt.subject.accept(&expected, receipt.verdict).ok_or_eyre(
+            "executor returned a verification callback for a different proposal, parent or context",
         )
     }
 
@@ -68,10 +78,9 @@ impl Mailbox {
     /// The parent in the newest request context selects the pending head,
     /// independently of whether the request completes or is canceled.
     ///
-    /// The built payload is delivered on the returned channel once the
-    /// execution layer finishes constructing it. The receiver may be dropped
-    /// to signal that the payload is no longer wanted, whereupon the executor
-    /// will drop the payload job.
+    /// Pass a fresh allocation of the context for each request. The returned
+    /// channel carries that allocation with the completed payload. Dropping
+    /// the receiver tells the executor to drop the payload job.
     ///
     /// Conversely, the executor dropping its sender means the build failed;
     /// the executor logs the cause.
@@ -83,10 +92,10 @@ impl Mailbox {
     /// continues until it finishes, fails, or its receiver is dropped.
     pub(crate) fn build_proposal(
         &self,
-        context: Context<Digest, PublicKey>,
+        context: Arc<Context<Digest, PublicKey>>,
         attributes: TempoPayloadAttributes,
         deferred_ceremony_output: Option<DeferredCeremonyOutput>,
-    ) -> eyre::Result<oneshot::Receiver<TempoBuiltPayload>> {
+    ) -> eyre::Result<oneshot::Receiver<BuiltProposal>> {
         let (response, rx) = oneshot::channel();
         self.inner
             .unbounded_send(Message::in_current_span(Build {
@@ -134,11 +143,34 @@ pub(super) enum Command {
 
 #[derive(Debug)]
 pub(super) struct Build {
-    pub(super) context: Context<Digest, PublicKey>,
+    pub(super) context: Arc<Context<Digest, PublicKey>>,
     pub(super) attributes: Box<TempoPayloadAttributes>,
     /// Set for a boundary proposal, which carries the DKG ceremony output.
     pub(super) deferred_ceremony_output: Option<DeferredCeremonyOutput>,
-    pub(super) response: oneshot::Sender<TempoBuiltPayload>,
+    pub(super) response: oneshot::Sender<BuiltProposal>,
+}
+
+/// Payload resolved by the executor for a particular proposal build.
+#[derive(Debug)]
+pub(crate) struct BuiltProposal {
+    /// Allocation shared with the single originating request.
+    pub(super) context: Arc<Context<Digest, PublicKey>>,
+    /// Payload returned by the builder for the job's payload ID.
+    pub(super) payload: TempoBuiltPayload,
+}
+
+impl BuiltProposal {
+    /// Returns the payload only to the matching build request.
+    pub(crate) fn into_payload(
+        self,
+        expected_context: &Arc<Context<Digest, PublicKey>>,
+    ) -> eyre::Result<TempoBuiltPayload> {
+        ensure!(
+            Arc::ptr_eq(&self.context, expected_context),
+            "executor returned a payload callback for a different build request"
+        );
+        Ok(self.payload)
+    }
 }
 
 /// The DKG ceremony output of a boundary proposal, which consensus produces
@@ -187,7 +219,15 @@ impl std::fmt::Debug for DeferredCeremonyOutput {
 pub(super) struct VerifyBlock {
     pub(super) context: Context<Digest, PublicKey>,
     pub(super) block: Digested<Block>,
-    pub(super) response: oneshot::Sender<Option<Duration>>,
+    pub(super) response: oneshot::Sender<VerificationReceipt>,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct VerificationReceipt {
+    /// Subject of the executor's completed ancestry walk.
+    pub(super) subject: VerificationSubject,
+    /// Time spent verifying a valid candidate, or an explicit rejection.
+    pub(super) verdict: Option<Duration>,
 }
 
 impl From<Build> for Command {

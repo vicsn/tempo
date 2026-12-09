@@ -1,12 +1,14 @@
 use alloy_primitives::B256;
 use commonware_consensus::{
+    CertifiableBlock as _,
     simplex::types::Context,
     types::{Height, View},
 };
 use commonware_cryptography::Digestible as _;
 use commonware_runtime::{Runner as _, deterministic};
 use commonware_utils::Acknowledgement as _;
-use futures::{StreamExt as _, executor::block_on};
+use futures::{StreamExt as _, channel::mpsc, executor::block_on};
+use std::{sync::Arc, time::Duration};
 
 use super::{
     ExecutionTask, ExecutionTaskOutcome, ExecutionTaskType, Verification, VerificationKey,
@@ -28,8 +30,86 @@ mod verify;
 mod walk;
 
 use super::super::Actor;
-use crate::executor::ingress::Build;
+use crate::executor::{
+    Mailbox,
+    ingress::{Build, Command},
+};
 use harness::{FakeExecution, FakeMarshal, GENESIS, attributes, make_block, round};
+
+#[test_case::test_case(false, false)]
+#[test_case::test_case(true, false)]
+#[test_case::test_case(false, true)]
+fn verification_rejects_a_callback_for_another_subject(wrong_block: bool, wrong_context: bool) {
+    let (inner, mut requests) = mpsc::unbounded();
+    let mailbox = Mailbox { inner };
+    let requested = make_block(1, 1, GENESIS);
+    let other = make_block(1, 2, GENESIS);
+    let duration = Duration::from_millis(1);
+    let verdict = deterministic::Runner::timed(Duration::from_secs(1)).start(|_| async {
+        let verify = mailbox.verify_block(requested.context(), requested.clone().into());
+        let executor = async {
+            let Some(Command::VerifyBlock(request)) = requests.next().await.map(|m| m.command)
+            else {
+                panic!("verification request expected");
+            };
+            let completed = if wrong_block {
+                other
+            } else {
+                request.block.inner().clone()
+            };
+            let mut returned_context = request.context;
+            if wrong_context {
+                returned_context.leader =
+                    tempo_primitives::ed25519::PublicKey::from_seed(43).to_inner();
+            }
+            Verification::new(
+                returned_context,
+                tracing::Span::none(),
+                completed.into(),
+                request.response,
+            )
+            .respond(Some(duration));
+        };
+        futures::join!(verify, executor).0
+    });
+
+    if wrong_block || wrong_context {
+        assert_eq!(
+            verdict.unwrap_err().to_string(),
+            "executor returned a verification callback for a different proposal, parent or context",
+        );
+    } else {
+        assert_eq!(verdict.unwrap(), Some(duration));
+    }
+}
+
+#[test]
+fn build_rejects_a_callback_for_another_request_with_the_same_context() {
+    let first = make_block(1, 1, GENESIS);
+    let expected = Arc::new(first.context());
+    let built = crate::executor::BuiltProposal {
+        context: Arc::clone(&expected),
+        payload: harness::built_payload(&first),
+    };
+    assert_eq!(
+        built
+            .into_payload(&expected)
+            .unwrap()
+            .into_execution_payload()
+            .hash(),
+        first.digest().0,
+    );
+
+    let built = crate::executor::BuiltProposal {
+        context: Arc::new(first.context()),
+        payload: harness::built_payload(&first),
+    };
+    assert_eq!(built.context, expected);
+    assert_eq!(
+        built.into_payload(&expected).unwrap_err().to_string(),
+        "executor returned a payload callback for a different build request",
+    );
+}
 
 #[test]
 fn execution_task_finishes_with_an_outcome() {
@@ -150,11 +230,11 @@ fn delivery_count_resets_only_after_a_submitted_or_skipped_forkchoice_response()
         actor.deliveries_since_forkchoice = 3;
         let build = mailbox
             .build_proposal(
-                Context {
+                Arc::new(Context {
                     round: round(2),
                     leader: tempo_primitives::ed25519::PublicKey::from_seed(42).to_inner(),
                     parent: (View::new(1), digest),
-                },
+                }),
                 attributes(),
                 None,
             )
@@ -176,10 +256,11 @@ fn delivery_count_resets_only_after_a_submitted_or_skipped_forkchoice_response()
 fn verifications_queue_per_round_and_builds_keep_their_own_slot() {
     fn verification(view: u64, height: u64) -> Verification {
         let (response, _rx) = futures::channel::oneshot::channel();
+        let candidate = make_block(view, height, Digest(B256::ZERO));
         Verification::new(
-            round(view),
+            candidate.context(),
             tracing::Span::none(),
-            make_block(view, height, Digest(B256::ZERO)).into(),
+            candidate.into(),
             response,
         )
     }
@@ -187,11 +268,11 @@ fn verifications_queue_per_round_and_builds_keep_their_own_slot() {
     fn build(view: u64) -> Box<Build> {
         let (response, _rx) = futures::channel::oneshot::channel();
         Box::new(Build {
-            context: Context {
+            context: Arc::new(Context {
                 round: round(view),
                 leader: tempo_primitives::ed25519::PublicKey::from_seed(42).to_inner(),
                 parent: (View::new(view.saturating_sub(1)), GENESIS),
-            },
+            }),
             attributes: Box::new(attributes()),
             deferred_ceremony_output: None,
             response,
@@ -278,7 +359,7 @@ fn replacing_a_walk_aborts_its_already_delivered_parent() {
         let candidate = make_block(2, 2, parent.digest());
         let (response, old_verdict) = futures::channel::oneshot::channel();
         actor.queue_verification(Verification::new(
-            round(2),
+            candidate.context(),
             tracing::Span::none(),
             candidate.clone().into(),
             response,
@@ -301,7 +382,7 @@ fn replacing_a_walk_aborts_its_already_delivered_parent() {
         });
         let (response, _new_verdict) = futures::channel::oneshot::channel();
         actor.queue_verification(Verification::new(
-            round(2),
+            candidate.context(),
             tracing::Span::none(),
             candidate.clone().into(),
             response,

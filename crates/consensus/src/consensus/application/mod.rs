@@ -13,7 +13,7 @@
 
 mod r#impl;
 mod parent_state;
-mod validity;
+pub(crate) mod validity;
 
 pub(super) use r#impl::Config;
 pub(crate) use r#impl::{Coded, Inner};

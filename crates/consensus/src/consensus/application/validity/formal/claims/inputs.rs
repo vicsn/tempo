@@ -2,10 +2,7 @@
 
 use commonware_verification_simplex::formal::environment::model::quorum::Member;
 
-use super::super::environment::{
-    model::quorum::Round,
-    model::{Evidence, Mode, Receipt, Subject},
-};
+use super::super::environment::model::{Evidence, Mode, Receipt, Subject, quorum::Round};
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct FreshWitnessHasPassedAllChecks {
@@ -27,4 +24,11 @@ pub struct CertifiedApplicationWitness {
     pub finalizers: Vec<bool>,
     pub receipts: Vec<Option<Receipt>>,
     pub n: u32,
+}
+
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub struct CallbackPreservesCheckedSubject {
+    pub checked: crate::validity::CallbackSubject<u64, u64>,
+    pub returned: crate::validity::CallbackSubject<u64, u64>,
+    pub accepted: bool,
 }

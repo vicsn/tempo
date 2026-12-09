@@ -83,6 +83,7 @@ use commonware_cryptography::Digested;
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, HashMap, VecDeque},
+    sync::Arc,
     task::Poll,
     time::{Duration, Instant},
 };
@@ -91,6 +92,7 @@ use alloy_rpc_types_engine::{ForkchoiceState, ForkchoiceUpdated, PayloadId, Payl
 use commonware_consensus::{
     CertifiableBlock as _, Heightable as _, Reporter,
     marshal::Update,
+    simplex::types::Context,
     types::{Height, Round, View},
 };
 use commonware_cryptography::{Digestible as _, ed25519::PublicKey};
@@ -115,7 +117,7 @@ use futures::{
 use prometheus_client::metrics::{counter::Counter, gauge::Gauge};
 use reth_ethereum::rpc::eth::primitives::BlockNumHash;
 use tempo_node::TempoExecutionData;
-use tempo_payload_types::{TempoBuiltPayload, TempoPayloadAttributes};
+use tempo_payload_types::TempoPayloadAttributes;
 use tokio::{select, sync::watch};
 use tracing::{
     Instrument as _, Level, Span, debug, error, error_span, info, info_span, instrument, warn,
@@ -124,10 +126,10 @@ use tracing::{
 use super::{
     Config, ExecutionLayer, Finalized, Marshal,
     acknowledgement::{covers_prefix, lookup_limit, requires_canonical_match},
-    ingress::{Build, Command, Message, VerifyBlock},
+    ingress::{Build, BuiltProposal, Command, Message, VerificationReceipt, VerifyBlock},
 };
 use crate::{
-    consensus::{Digest, block::Block},
+    consensus::{Digest, application::validity::CallbackSubject, block::Block},
     utils::OptionFuture,
 };
 
@@ -930,7 +932,7 @@ where
     fn handle_forkchoice_response(
         &mut self,
         target: LocalState,
-        build: Option<(Span, oneshot::Sender<TempoBuiltPayload>)>,
+        build: Option<BuildSubscriber>,
         response: Option<eyre::Result<ForkchoiceUpdated>>,
     ) -> eyre::Result<()> {
         let diverged = || {
@@ -981,19 +983,15 @@ where
                 info!("tracked finality is below the execution layer's; dropping the build");
             }
             (
-                Some((cause, response)),
+                Some(subscriber),
                 Some(ForkchoiceUpdated {
                     payload_id: Some(payload_id),
                     ..
                 }),
             ) => {
-                let job = StartPayloadJob {
-                    cause,
-                    payload_id,
-                    response,
-                };
-                self.payload_jobs
-                    .push(run_payload_job(self.execution_node.clone(), job).boxed());
+                self.payload_jobs.push(
+                    run_payload_job(self.execution_node.clone(), payload_id, subscriber).boxed(),
+                );
             }
             (Some(_dropped_to_signal_failure), Some(_)) => {
                 warn!("execution layer did not return a payload id for the build request");
@@ -1382,7 +1380,7 @@ where
                 } = *request;
                 self.metrics.verification_requests.inc();
                 self.record_convergence_target(context.round, context.parent);
-                self.queue_verification(Verification::new(context.round, cause, block, response));
+                self.queue_verification(Verification::new(context, cause, block, response));
             }
         }
     }
@@ -1494,7 +1492,7 @@ where
         skip_all,
         fields(
             queued = self.queued_verifications.len(),
-            active = self.active_verification.as_ref().map(|active| active.round.to_string()),
+            active = self.active_verification.as_ref().map(|active| active.context.round.to_string()),
         ),
     )]
     fn update_verifications(&mut self) {
@@ -1529,7 +1527,7 @@ where
                 .take()
                 .expect("the active verification was found above");
             debug!(
-                round = %active.round,
+                round = %active.context.round,
                 step = active.walk.step.name(),
                 "active verification has to wait; back into the queue"
             );
@@ -1990,27 +1988,27 @@ impl Future for PendingNotarizedBlock {
 /// falls at or below the network finalized round, or its target falls below
 /// the network finalized height.
 struct Verification {
-    round: Round,
+    context: Context<Digest, PublicKey>,
     /// The walk toward the candidate, which is its target.
     walk: AncestryWalk,
     /// Deliver the verdict, one per requester of this round and candidate:
     /// `Some(duration)` when the execution layer accepted the candidate,
     /// `None` when it rejected it. Dropped without a value when verification
     /// failed or the request was dropped.
-    responses: Vec<oneshot::Sender<Option<Duration>>>,
+    responses: Vec<oneshot::Sender<VerificationReceipt>>,
     /// Time spent in engine calls across the whole walk.
     duration: Duration,
 }
 
 impl Verification {
     fn new(
-        round: Round,
+        context: Context<Digest, PublicKey>,
         cause: Span,
         candidate: Digested<Block>,
-        response: oneshot::Sender<Option<Duration>>,
+        response: oneshot::Sender<VerificationReceipt>,
     ) -> Self {
         Self {
-            round,
+            context,
             walk: AncestryWalk::new(cause, candidate),
             responses: vec![response],
             duration: Duration::ZERO,
@@ -2020,7 +2018,7 @@ impl Verification {
     /// Identifies the request: its round and candidate.
     fn key(&self) -> VerificationKey {
         VerificationKey {
-            round: self.round,
+            round: self.context.round,
             digest: self.walk.target.digest(),
         }
     }
@@ -2032,8 +2030,16 @@ impl Verification {
 
     /// Answers every requester and consumes the verification.
     fn respond(self, verdict: Option<Duration>) {
+        let receipt = VerificationReceipt {
+            subject: CallbackSubject {
+                block: self.walk.target.inner().digest(),
+                parent: self.walk.target.inner().parent_digest(),
+                context: self.context,
+            },
+            verdict,
+        };
         for response in self.responses {
-            if response.send(verdict).is_err() {
+            if response.send(receipt.clone()).is_err() {
                 info!("verification subscriber went away before the verdict was delivered");
             }
         }
@@ -2047,14 +2053,14 @@ impl Verification {
         network_finalized_height: Height,
     ) -> bool {
         // A request for a round finality has passed can no longer influence consensus.
-        if self.round <= network_finalized_round {
-            debug!(round = %self.round, finalized_round = %network_finalized_round, "dropping verification at or below the finalized round");
+        if self.context.round <= network_finalized_round {
+            debug!(round = %self.context.round, finalized_round = %network_finalized_round, "dropping verification at or below the finalized round");
             return false;
         }
 
         let target_height = self.walk.target.height();
         if target_height < network_finalized_height {
-            debug!(round = %self.round, %target_height, %network_finalized_height, "dropping verification below the finalized height");
+            debug!(round = %self.context.round, %target_height, %network_finalized_height, "dropping verification below the finalized height");
             return false;
         }
 
@@ -2462,7 +2468,7 @@ enum BuildOutcome {
 /// An FCU response and its build subscriber, if any. A stale update is not submitted.
 struct ForkchoiceOutcome {
     target: LocalState,
-    build: Option<(Span, oneshot::Sender<TempoBuiltPayload>)>,
+    build: Option<BuildSubscriber>,
     response: Option<eyre::Result<ForkchoiceUpdated>>,
 }
 
@@ -2477,12 +2483,11 @@ impl ExecutionTaskOutcome {
     }
 }
 
-/// A payload build registered on the execution layer whose result still needs
-/// to be delivered to the subscriber that requested it.
-struct StartPayloadJob {
+/// A subscriber and the request metadata carried through FCU and payload resolution.
+struct BuildSubscriber {
     cause: Span,
-    payload_id: PayloadId,
-    response: oneshot::Sender<TempoBuiltPayload>,
+    context: Arc<Context<Digest, PublicKey>>,
+    response: oneshot::Sender<BuiltProposal>,
 }
 
 /// Submits a forkchoice update targeting `target`, with the build's payload
@@ -2503,15 +2508,11 @@ async fn execute_forkchoice(
     execution_node: impl ExecutionLayer,
     cause: Span,
     target: LocalState,
-    build: Option<(
-        Span,
-        oneshot::Sender<TempoBuiltPayload>,
-        TempoPayloadAttributes,
-    )>,
+    build: Option<(BuildSubscriber, TempoPayloadAttributes)>,
 ) -> ForkchoiceOutcome {
     let (build, attributes) = match build {
-        Some((cause, response, attributes)) if !response.is_canceled() => {
-            (Some((cause, response)), Some(attributes))
+        Some((subscriber, attributes)) if !subscriber.response.is_canceled() => {
+            (Some(subscriber), Some(attributes))
         }
         Some(_) => {
             info!(
@@ -2627,7 +2628,14 @@ async fn execute_build(
             execution_node,
             cause.clone(),
             target,
-            Some((cause, response, attributes)),
+            Some((
+                BuildSubscriber {
+                    cause,
+                    context,
+                    response,
+                },
+                attributes,
+            )),
         )
         .await,
     )
@@ -2769,11 +2777,12 @@ fn is_stale_forkchoice(
 )]
 async fn run_payload_job(
     execution_node: impl ExecutionLayer,
-    StartPayloadJob {
+    payload_id: PayloadId,
+    BuildSubscriber {
         cause,
-        payload_id,
+        context,
         mut response,
-    }: StartPayloadJob,
+    }: BuildSubscriber,
 ) -> Option<Digested<Block>> {
     let payload = select! {
         payload = execution_node
@@ -2792,7 +2801,7 @@ async fn run_payload_job(
     match payload {
         Some(Ok(payload)) => {
             let retained = payload.clone();
-            if response.send(payload).is_err() {
+            if response.send(BuiltProposal { context, payload }).is_err() {
                 info!(
                     "payload subscriber went away before the payload could be delivered; discarding it"
                 );

@@ -13,6 +13,18 @@ open tempo_verification_fresh_validity.formal.environment.model.evidence
 
 namespace tempo_verification_fresh_validity.formal.claims.proofs
 
+theorem callback_preserves_checked_subject_true :
+    claim% callback_preserves_checked_subject := by
+  intro input
+  obtain ⟨⟨b, p, c⟩, ⟨b', p', c'⟩, accepted⟩ := input
+  have eb : (b' = b) = (b = b') := propext eq_comm
+  have ep : (p' = p) = (p = p') := propext eq_comm
+  have ec : (c' = c) = (c = c') := propext eq_comm
+  by_cases hb : b = b' <;> by_cases hp : p = p' <;> by_cases hc : c = c' <;>
+    cases accepted <;>
+    simp [callback_preserves_checked_subject, validity.CallbackSubject.accept,
+      validity.fresh_binding_matches, liftFun2, eb, ep, ec, hb, hp, hc]
+
 theorem fresh_witness_has_passed_all_checks_true :
     claim% fresh_witness_has_passed_all_checks := by
   intro input
