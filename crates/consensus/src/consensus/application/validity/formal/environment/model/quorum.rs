@@ -129,8 +129,8 @@ fn review_member<T: Bind>(
     f: u32,
     q: u32,
 ) -> Option<bool> {
-    // In the pinned MatchingNotarization query the local signing slot
-    // starts unreserved and contains only this observed certificate.
+    // The pinned MatchingNotarization query gives the observed certificate
+    // precedence over a local notarize restored during replay.
     if !member.certified
         || !matches!(member.observed, Some(id) if id == round.subject)
         || member.notarize_receipts.len() != members.len()

@@ -2,10 +2,7 @@
 
 use commonware_verification_simplex::formal::environment::model::history::Round;
 
-use super::super::environment::{
-    model::delivery::Transcript,
-    model::{History, Observation},
-};
+use super::super::environment::model::{History, Observation, Responses, delivery::Transcript};
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct AcknowledgementIsCovered {
@@ -29,8 +26,8 @@ pub struct AcknowledgedPrefixAgreement {
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct AuthenticatedAcknowledgementsAgree {
-    pub left: History,
-    pub right: History,
+    pub left: Responses,
+    pub right: Responses,
     pub height: u64,
     pub transcript: Transcript,
     pub rows: Vec<Round>,

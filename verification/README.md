@@ -44,8 +44,9 @@ Commonware Simplex proof from a sibling checkout named
 authenticated quorum and causal rotating ancestry modules. Extraction
 checks the companion Rust crate, production decision sources, generated semantics,
 and imported proof modules against
-`commonware-proof.sha256`. The manifest identifies the exact companion sources for the uniform formal layout. The other targets
-only require this repository. Both compositions refer to the companion Rust
+`commonware-proof.sha256`. The manifest pins the companion at
+`a255772fa7f4730e24e680d4c6f904a069bb1496`. Both compositions use those
+sources, while `Cargo.lock` continues to select the registry release above. Both compositions refer to the companion Rust
 crate by path. During extraction, the linker compares copies of Commonware
 declarations to the pinned owner's generated definitions and binds external
 functions to their Rust-qualified names. Lean checks the imported functions

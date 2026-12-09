@@ -36,6 +36,7 @@ fn member(i: usize) -> Member {
         right_first: false,
         crash: None,
         observed: Some(1),
+        replayed_notarize: None,
         certified: true,
         finalize_at: 5,
         notarization_at: 4,

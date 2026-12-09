@@ -143,9 +143,21 @@ theorem authenticated_acknowledgements_agree_true : claim% authenticated_acknowl
     subst right
     by_cases al : a.finalized_payload = left
     · by_cases bl : b.finalized_payload = left
-      · simpa [authenticated_acknowledgements_agree, acknowledged_prefix_agreement,
-          evaluated, al, bl] using
-          acknowledged_prefix_agreement_true C c ⟨a, b, h⟩ proj anc
+      · obtain ⟨leftRelease, ra, leftSpec⟩ := selected_release a h
+        obtain ⟨rightRelease, rb, rightSpec⟩ := selected_release b h
+        cases leftRelease with
+        | none => simp [authenticated_acknowledgements_agree, evaluated, al, bl, ra]
+        | some a' =>
+          cases rightRelease with
+          | none => simp [authenticated_acknowledgements_agree, evaluated, al, bl, ra, rb]
+          | some b' =>
+            obtain ⟨ha, _, pa⟩ := leftSpec a' rfl
+            obtain ⟨hb, _, pb⟩ := rightSpec b' rfl
+            have same : a'.finalized_payload = b'.finalized_payload := by
+              rw [pa, pb, al, bl]
+            simpa [authenticated_acknowledgements_agree, acknowledged_prefix_agreement,
+              evaluated, al, bl, ra, rb, ha, hb, same] using
+              acknowledged_prefix_agreement_true C c ⟨a', b', h⟩ proj anc
       · have diff : b.finalized_payload.val ≠ left.val :=
           fun eq => bl (UScalar.eq_of_val_eq eq)
         simp [authenticated_acknowledgements_agree, evaluated, al, diff]

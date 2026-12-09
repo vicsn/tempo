@@ -3,11 +3,11 @@
 #[path = "model/delivery.rs"]
 pub(crate) mod delivery;
 
-use crate::acknowledgement::{covers_prefix, lookup_limit};
+use crate::acknowledgement::{lookup_limit, release_endpoint};
 
-/// A single attempt to release pending deliveries. The driver invokes this only when
-/// the pending map and the lookup's pending entry exist and the storage read succeeded.
-/// Digests are equality-preserving names for validated block hashes.
+/// The pending range and one successful storage response. The exact-height
+/// pending entry may be absent. Digests preserve equality of validated hashes.
+#[derive(Clone, Copy)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct Observation {
     pub lowest_pending: u64,
@@ -15,27 +15,32 @@ pub struct Observation {
     pub tracked_finalized: u64,
     pub persisted_height: u64,
     pub persisted_digest: u64,
-    pub pending_digest: u64,
+    pub pending_digest: Option<u64>,
 }
 
 impl Observation {
-    /// Models the actor's ordered drain at a queried pending height using the two
-    /// production decisions. Marshal supplies a contiguous pending finalized chain.
-    pub fn releases(&self, height: u64) -> bool {
-        match lookup_limit(
+    fn endpoint(&self) -> Option<u64> {
+        let Some(limit) = lookup_limit(
             self.lowest_pending,
             self.highest_pending,
             self.tracked_finalized,
-        ) {
-            Some(limit) => {
-                self.lowest_pending <= height
-                    && height <= self.persisted_height
-                    && covers_prefix(
-                        limit,
-                        self.persisted_height,
-                        self.persisted_digest == self.pending_digest,
-                    )
-            }
+        ) else {
+            return None;
+        };
+        release_endpoint(
+            self.lowest_pending,
+            limit,
+            self.persisted_height,
+            self.persisted_digest,
+            self.pending_digest,
+        )
+    }
+
+    /// Projects the actor's ordered drain at a queried pending height.
+    /// Marshal supplies a contiguous pending finalized chain.
+    pub fn releases(&self, height: u64) -> bool {
+        match self.endpoint() {
+            Some(endpoint) => self.lowest_pending <= height && height <= endpoint,
             None => false,
         }
     }
@@ -68,8 +73,40 @@ impl History {
     /// Storage and ordered delivery independently connect the durable and
     /// pending endpoints to this replica's finalized ancestry.
     pub fn consistent<T: Chain>(&self, chain: &T, height: u64) -> bool {
+        let Some(pending_digest) = self.release.pending_digest else {
+            return false;
+        };
         self.disk_hash == chain.ancestor(self.release.persisted_digest, height)
-            && chain.ancestor(self.release.pending_digest, height)
+            && chain.ancestor(pending_digest, height)
                 == chain.ancestor(chain.project(self.finalized_payload), height)
+    }
+}
+
+/// One replica's response sequence and independent ancestry observations at
+/// the queried height. Each retry supplies the pending range it saw.
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub struct Responses {
+    pub reads: Vec<Observation>,
+    pub disk_hash: u64,
+    pub finalized_payload: u64,
+}
+
+impl Responses {
+    /// Selects the first attempt that releases the queried height.
+    pub fn select_release(&self, height: u64) -> Option<History> {
+        let reads: &[Observation] = &self.reads;
+        let mut index = 0;
+        while index < reads.len() {
+            let release = reads[index];
+            if release.releases(height) {
+                return Some(History {
+                    release,
+                    disk_hash: self.disk_hash,
+                    finalized_payload: self.finalized_payload,
+                });
+            }
+            index += 1;
+        }
+        None
     }
 }

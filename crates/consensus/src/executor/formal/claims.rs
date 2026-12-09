@@ -1,9 +1,6 @@
 //! Executable acknowledgement properties.
 
-use super::environment::{
-    model::delivery::paired_delivery,
-    model::{Chain, admission},
-};
+use super::environment::model::{Chain, admission, delivery::paired_delivery};
 
 #[path = "claims/inputs.rs"]
 pub mod inputs;
@@ -19,7 +16,10 @@ pub fn acknowledgement_is_covered(input: &inputs::AcknowledgementIsCovered) -> b
             && height <= observation.persisted_height
             && observation.persisted_height <= observation.highest_pending
             && observation.persisted_height <= observation.tracked_finalized
-            && observation.persisted_digest == observation.pending_digest)
+            && match observation.pending_digest {
+                Some(pending) => observation.persisted_digest == pending,
+                None => false,
+            })
 }
 
 /// **Redelivery checks execution identity.** (Safety.) If `input` describes admission at or
@@ -58,10 +58,11 @@ pub fn acknowledged_prefix_agreement<T: Chain>(
         || left.disk_hash == right.disk_hash
 }
 
-/// **Authenticated acknowledgements agree.** (Safety.) If the paired row of the
-/// two sealed Commonware histories in `input` supplies both delivered payloads,
-/// two releases at its height that are consistent under `chain` agree. Each
-/// release can use a different persistence endpoint and finality floor.
+/// **Authenticated acknowledgements agree.** (Safety.) If the paired row of
+/// the sealed Commonware histories supplies both delivered payloads, the first
+/// release at the queried height in each response sequence agrees when both
+/// releases are consistent under `chain`. Replicas can observe different
+/// stale responses, persistence endpoints and finality floors.
 pub fn authenticated_acknowledgements_agree<T: Chain>(
     chain: &T,
     input: &inputs::AuthenticatedAcknowledgementsAgree,
@@ -77,11 +78,16 @@ pub fn authenticated_acknowledgements_agree<T: Chain>(
     let Some((left_payload, right_payload)) = paired_delivery(transcript, rows) else {
         return true;
     };
-    left.finalized_payload != left_payload
-        || right.finalized_payload != right_payload
-        || !left.release.releases(height)
-        || !right.release.releases(height)
-        || !left.consistent(chain, height)
+    if left.finalized_payload != left_payload || right.finalized_payload != right_payload {
+        return true;
+    }
+    let Some(left) = left.select_release(height) else {
+        return true;
+    };
+    let Some(right) = right.select_release(height) else {
+        return true;
+    };
+    !left.consistent(chain, height)
         || !right.consistent(chain, height)
         || left.disk_hash == right.disk_hash
 }

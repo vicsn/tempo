@@ -125,7 +125,7 @@ use tracing::{
 
 use super::{
     Config, ExecutionLayer, Finalized, Marshal,
-    acknowledgement::{covers_prefix, lookup_limit, requires_canonical_match},
+    acknowledgement::{lookup_limit, release_endpoint, requires_canonical_match},
     ingress::{Build, BuiltProposal, Command, Message, VerificationReceipt, VerifyBlock},
 };
 use crate::{
@@ -1150,23 +1150,29 @@ where
             .execution_node
             .durable_block_at_or_below(limit)
             .wrap_err("failed reading the execution layer's durable block")?;
-        let height = Height::new(durable.number);
-        // `None` if the durable block is below every pending block.
-        let Some(request) = self.pending_acknowledgements.get(&height) else {
+        let pending_digest = self
+            .pending_acknowledgements
+            .get(&Height::new(durable.number))
+            .map(|request| request.block.digest().0);
+        let Some(endpoint) = release_endpoint(
+            lowest.get(),
+            limit,
+            durable.number,
+            durable.hash,
+            pending_digest,
+        ) else {
+            if let Some(pending_digest) = pending_digest {
+                debug!(
+                    durable.height = durable.number,
+                    durable.hash = %durable.hash,
+                    finalized.digest = %pending_digest,
+                    limit,
+                    "durable block does not witness the finalized prefix; waiting for persistence",
+                );
+            }
             return Ok(());
         };
-        let matches_pending = request.block.digest().0 == durable.hash;
-        if !covers_prefix(limit, durable.number, matches_pending) {
-            debug!(
-                durable.height = durable.number,
-                durable.hash = %durable.hash,
-                finalized.digest = %request.block.digest(),
-                limit,
-                "durable block does not witness the finalized prefix; waiting for persistence",
-            );
-            return Ok(());
-        }
-        let pending = match durable.number.checked_add(1) {
+        let pending = match endpoint.checked_add(1) {
             Some(next) => self.pending_acknowledgements.split_off(&Height::new(next)),
             None => BTreeMap::new(),
         };

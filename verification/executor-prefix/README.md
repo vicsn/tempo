@@ -1,14 +1,15 @@
 # Executor acknowledgement agreement, proved in Lean
 
-The claims call [`lookup_limit`, `covers_prefix` and `requires_canonical_match`](../../crates/consensus/src/executor/acknowledgement.rs)
-from the [executor](../../crates/consensus/src/executor/mod.rs). The actor uses these
-decisions to bound the persistence lookup, drain covered pending entries and check
-canonical hashes during redelivery. See the [verification guide](../README.md) for the method.
+The claims call [`lookup_limit`, `release_endpoint` and `requires_canonical_match`](../../crates/consensus/src/executor/acknowledgement.rs)
+from the [executor](../../crates/consensus/src/executor/actor.rs). The actor bounds
+the durability read, retrieves the pending entry at the response height and
+drains through the endpoint returned by the shared matcher. Redelivery has a
+separate canonical hash check. See the [verification guide](../README.md) for the method.
 
 ## What an auditor reads
 
 - [`claims.rs`](../../crates/consensus/src/executor/formal/claims.rs) states the properties. Read every claim.
-- [`claims/inputs.rs`](../../crates/consensus/src/executor/formal/claims/inputs.rs) lists the independent durable observations and Commonware history rows. Read every field.
+- [`claims/inputs.rs`](../../crates/consensus/src/executor/formal/claims/inputs.rs) lists the independent durability response sequences and Commonware history rows. Read every field.
 - [`environment/model.rs`](../../crates/consensus/src/executor/formal/environment/model.rs) defines the storage and ancestry contracts. Read each observation and consistency condition.
 - [`environment/model/delivery.rs`](../../crates/consensus/src/executor/formal/environment/model/delivery.rs) models when a paired delivery is eligible during Commonware replay. Read the selection and sealing requirements.
 - [`fuzz.rs`](../../crates/consensus/src/executor/formal/fuzz.rs) runs the same claims with symbolic execution identities. Review it as test code.
@@ -21,7 +22,7 @@ canonical hashes during redelivery. See the [verification guide](../README.md) f
 | A released height is covered by a matching persisted endpoint inside the requested range. | `acknowledgement_is_covered` | Safety |
 | Redelivery at or below the tracked finality floor requires a canonical hash match. | `redelivery_requires_canonical_hash` | Safety |
 | Two durable releases at a shared height agree when they have consistent ancestry and the same delivered payload. | `acknowledged_prefix_agreement` | Safety |
-| The paired delivery from two sealed Commonware receipt histories yields durable agreement for consistent releases at the queried height. | `authenticated_acknowledgements_agree` | Safety |
+| The first release at the queried height in each response sequence agrees under the paired delivery and ancestry premises. | `authenticated_acknowledgements_agree` | Safety |
 
 ## Environment contracts
 
@@ -45,12 +46,14 @@ canonical hashes during redelivery. See the [verification guide](../README.md) f
   consensus payload to its execution block. For each executor, the disk hash
   is read on the durable endpoint's ancestry and its pending endpoint is on
   its own delivered finalized ancestry. The model checks both equations.
-- The modeled observation begins once the pending entry at the read height
-  exists. An empty pending map, missing pending entry, or execution-layer
-  read error does not reach the drain. The driver maps full digest equality to
-  each comparison in the model and drains existing entries at and below the
-  persisted endpoint. Replaying delivery can produce another observation
-  of the same height.
+- A modeled observation pairs a pending range with one successful durability
+  read. The production matcher rejects out-of-range responses, missing
+  exact-height pending entries and conflicting digests. The actor drains
+  existing entries at and below the returned endpoint. No drain follows an
+  empty pending map or a read error. The model uses equality-preserving names
+  for full hashes. Each retry observes its own pending state and response.
+  Each replica's response sequence is scanned until an attempt first releases
+  the queried height. Either sequence can end without a release.
 
 ## What is not proved
 
@@ -58,7 +61,7 @@ canonical hashes during redelivery. See the [verification guide](../README.md) f
 | --- | --- |
 | Authenticated receipt and delivery projection | The model takes Commonware's authenticated history rows and the shared trusted floor as inputs. Connecting live votes and deliveries to those rows is an upstream obligation. |
 | Engine API transitions, storage recovery and hashing | Persistence and validated-header ancestry are supplied by the environment. The model checks each replica's consistency equations. |
-| Actor scheduling, map and channel operations, waiter delivery and eventual persistence | The release claims run after the relevant pending entry and successful storage read exist. They constrain durable observations. |
+| Actor scheduling, map and channel operations, waiter delivery and eventual persistence | The release claims project ordered draining at a queried height from the endpoint returned by Rust. The actor supplies the current range and exact-height map entry. |
 
 ## Running it
 

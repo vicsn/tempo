@@ -152,6 +152,46 @@ fn finalized_blocks_are_acknowledged_once_durable() {
     });
 }
 
+#[test_case::test_case(1)]
+#[test_case::test_case(2)]
+fn stale_durability_response_cannot_release_pending_delivery(endpoint: u64) {
+    deterministic::Runner::default().start(|context| async move {
+        let mut h = Harness::start_at_genesis(&context);
+        h.execution.persist_manually();
+
+        let first = make_block(1, 1, GENESIS);
+        let second = make_block(2, 2, first.digest());
+        let (first_digest, second_digest) = (first.digest(), second.digest());
+        let (parent, durable_digest) = match endpoint {
+            1 => (GENESIS, first_digest),
+            _ => (first_digest, second_digest),
+        };
+        let stale = make_block(3, endpoint, parent);
+
+        h.deliver_tip(round(2), 2, second_digest);
+        let mut first_waiter = pin!(h.deliver_finalized(first));
+        let mut second_waiter = pin!(h.deliver_finalized(second));
+        h.wait_until(|| h.execution.finalized() == Some((2, second_digest)))
+            .await;
+
+        h.execution.persist(endpoint, stale.digest());
+        h.run_for(Duration::from_millis(10)).await;
+        assert!(poll!(&mut first_waiter).is_pending());
+        assert!(poll!(&mut second_waiter).is_pending());
+
+        h.execution.persist(endpoint, durable_digest);
+        first_waiter
+            .await
+            .expect("matching durable ancestry releases the first block");
+        if endpoint == 1 {
+            h.run_for(Duration::from_millis(10)).await;
+            assert!(poll!(&mut second_waiter).is_pending());
+            h.execution.persist(2, second_digest);
+        }
+        second_waiter.await.expect("second block is durable");
+    });
+}
+
 #[test_traced]
 fn syncing_finalized_block_is_fatal() {
     deterministic::Runner::default().start(|context| async move {

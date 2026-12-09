@@ -13,29 +13,24 @@ open commonware_verification_simplex.formal.environment.model
 
 namespace TempoFreshValidity
 
-/-- An honest finalize share is issued only after the member's separately
-attributed prior notarization and the finalization subject agree. -/
-private theorem prior_witness (m : quorum.Member) (id : U64) (n q : U32)
-    (honest : m.faulty = false)
-    (vote : quorum.supports m (.MatchingNotarization id n q) = ok (true,true)) :
-    quorum.has_witness m (.MatchingNotarization id n q) = ok true := by
-  cases hn : m.observed with
-  | none =>
-    cases hl : m.left <;> simp [quorum.supports, honest, hl, hn] at vote
-  | some obs =>
-    obtain ⟨prior, ep⟩ := CommonwareSimplex.CertificateProof.prior_total m obs n q
-    obtain ⟨witness, ew⟩ := CommonwareSimplex.CertificateProof.prior_total m id n q
-    cases hl : m.left <;> cases hc : m.certified <;>
-      by_cases same : obs = id <;> cases prior <;> cases witness <;>
-      simp_all [quorum.supports, quorum.has_witness, slot_core.Slot.new,
-        slot_core.Slot.update_certificate, slot_core.Slot.finalize_candidate,
-        slot_core.Slot.has_unequivocated_proposal, signing.Signing.new,
-        signing.Signing.reserve_finalize, signing.Decision.is_pending, core.option.Option.is_some] <;>
-      simp_all [quorum.admitted_before]
+/-- The pinned selector uses the certificate subject even if replay restored
+a different local notarize. -/
+private theorem certificate_candidate (id : U64) (certified : Bool) (replayed : Option U64) :
+    ∃ state, (do
+      let fresh ← signing.Signing.new Unit Unit
+      replay.finalize_from_certificate fresh id certified replayed) =
+      ok (if certified then some id else none, state) := by
+  cases certified <;> cases replayed <;>
+    (try (rename_i localSubject; by_cases he : id = localSubject)) <;>
+    simp_all [replay.finalize_from_certificate, slot_core.Slot.new,
+      slot_core.Slot.update_certificate, slot_core.Slot.replay_notarize,
+      slot_core.Slot.try_record_verified, slot_core.Slot.finalize_candidate,
+      slot_core.Slot.has_unequivocated_proposal, core.option.Option.is_some,
+      core.option.OptionShared0T.copied, signing.Signing.new, signing.Signing.replay_notarize,
+      signing.Signing.reserve_finalize, signing.Decision.is_pending]
 
--- The executable search checks this equivalent form of the pinned Commonware
--- decision. In a matching query the fresh local slot contains only the
--- observed certification subject, and its finalize decision is initially free.
+/-- The executable search checks this equivalent form of the Commonware
+matching-vote decision. -/
 theorem honest_matching_admission (m : quorum.Member) (subject : U64) (n q : U32)
     (honest : m.faulty = false) :
     quorum.supports m (.MatchingNotarization subject n q) = ok (true, true) ↔
@@ -46,12 +41,20 @@ theorem honest_matching_admission (m : quorum.Member) (subject : U64) (n q : U32
     cases hl : m.left <;> simp [quorum.supports, honest, hl, o]
   | some observed =>
     obtain ⟨prior, ep⟩ := CommonwareSimplex.CertificateProof.prior_total m observed n q
+    obtain ⟨_, chosen⟩ := certificate_candidate observed m.certified m.replayed_notarize
+    simp [signing.Signing.new] at chosen
     cases hl : m.left <;> cases hc : m.certified <;> cases prior <;>
       by_cases hs : observed = subject <;>
-      simp_all [quorum.supports, slot_core.Slot.new,
-        slot_core.Slot.update_certificate, slot_core.Slot.finalize_candidate,
-        slot_core.Slot.has_unequivocated_proposal, signing.Signing.new,
-        signing.Signing.reserve_finalize, signing.Decision.is_pending, core.option.Option.is_some]
+      simp_all [quorum.supports, signing.Signing.new]
+
+/-- An honest finalize share is issued only after the member's separately
+attributed prior notarization and the finalization subject agree. -/
+private theorem prior_witness (m : quorum.Member) (id : U64) (n q : U32)
+    (honest : m.faulty = false)
+    (vote : quorum.supports m (.MatchingNotarization id n q) = ok (true,true)) :
+    quorum.has_witness m (.MatchingNotarization id n q) = ok true := by
+  obtain ⟨_, _, observed, admitted⟩ := (honest_matching_admission m id n q honest).mp vote
+  simpa [quorum.has_witness, observed, quorum.admitted_before] using admitted
 
 end TempoFreshValidity
 
