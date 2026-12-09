@@ -215,7 +215,9 @@ pub(crate) fn execution_context(ctx: Context<Commitment, PublicKey>) -> Context<
 }
 
 pub(crate) fn execution_block(block: Digested<Candidate>) -> Digested<Block> {
-    Digested::precomputed(block.inner().execution.clone(), block.digest())
+    // Execution consumers rely on the sealed block's hash. The coding commitment and
+    // the received wire encoding can represent different notions of identity.
+    Digested::from(block.inner().execution.clone())
 }
 
 #[derive(Clone)]

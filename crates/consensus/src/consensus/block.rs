@@ -27,6 +27,8 @@ use tempo_evm::consensus::{
     MAX_BLOCK_TRANSACTIONS, TempoConsensusError, max_rlp_block_size, validate_body_against_header,
 };
 
+mod recovery;
+
 /// Error message for a block with more than [`MAX_BLOCK_TRANSACTIONS`] transactions.
 const TOO_MANY_TRANSACTIONS: &str =
     const_str::concat!("more than ", MAX_BLOCK_TRANSACTIONS, " transactions");
@@ -259,14 +261,16 @@ impl Read for Block {
             }
         }
 
-        let inner = <tempo_primitives::Block as reth_primitives_traits::Block>::decode_sealed(
-            &mut bytes.as_ref(),
-        )
-        .map_err(|rlp_err| {
-            commonware_codec::Error::Wrapped("reading RLP encoded block", rlp_err.into())
-        })?;
-
-        let execution_block_encoded = EncodedBlock::new(bytes.into());
+        let mut unread = bytes.as_ref();
+        let inner =
+            <tempo_primitives::Block as reth_primitives_traits::Block>::decode_sealed(&mut unread)
+                .map_err(|rlp_err| {
+                    commonware_codec::Error::Wrapped("reading RLP encoded block", rlp_err.into())
+                })?;
+        let wire = recovery::retain_wire(unread.len(), bytes).ok_or(
+            commonware_codec::Error::Invalid("Block", "trailing bytes in RLP block"),
+        )?;
+        let execution_block_encoded = EncodedBlock::new(wire.into());
         Self::try_from_execution_block_with_encoded_cache(inner, execution_block_encoded).map_err(
             |error| commonware_codec::Error::Wrapped("validating execution block", error.into()),
         )
@@ -371,10 +375,17 @@ mod tests {
     };
     use alloy_primitives::{B256, Signature, bytes, keccak256};
     use commonware_codec::Encode;
+    use commonware_consensus::marshal::{
+        coding::types::CodedBlock,
+        core::{ExpectedCommitment, Variant as _},
+    };
+    use commonware_cryptography::Sha256;
+    use commonware_parallel::Sequential;
     use reth_node_core::primitives::SealedBlock;
     use tempo_primitives::{Block as TempoBlock, TempoHeader, TempoTxEnvelope};
 
     use super::*;
+    use crate::consensus::coded::{Candidate, Code, Variant, execution_block};
 
     /// Encodes a block with valid roots carrying `transactions`.
     fn encoded_block_with_transactions(transactions: Vec<TempoTxEnvelope>) -> Vec<u8> {
@@ -639,6 +650,85 @@ mod tests {
             Block::read_cfg(&mut commonware_codec::Copying(encoded.as_slice()), &()).unwrap();
 
         assert_eq!(decoded.body().transactions, vec![eip1559_transaction()]);
+    }
+
+    #[tokio::test]
+    async fn recovery_preserves_execution_identity() {
+        let transactions = [eip1559_transaction()];
+        let bare = encoded_block_with_raw_transaction_list(&eip1559_envelope(), &transactions);
+        let wrapped = encoded_block_with_raw_transaction_list(
+            &alloy_rlp::encode(eip1559_transaction()),
+            &transactions,
+        );
+        let read = |bytes: &[u8]| Block::read_cfg(&mut commonware_codec::Copying(bytes), &());
+        let canonical = read(&wrapped).unwrap();
+        let alias = read(&bare).unwrap();
+        assert_eq!(canonical.block(), alias.block());
+        assert_eq!(canonical.digest(), alias.digest());
+        assert_eq!(canonical.encode().as_ref(), wrapped.as_slice());
+        assert_eq!(alias.encode().as_ref(), bare.as_slice());
+        assert_eq!(
+            Block::try_from_execution_block(alias.block().clone())
+                .unwrap()
+                .encode()
+                .as_ref(),
+            wrapped.as_slice(),
+        );
+
+        let genesis = Candidate::genesis(canonical);
+        let config = genesis.config();
+        let coding = CodedBlock::<Candidate, Code, Sha256>::encode(
+            genesis.inner_digested(),
+            config,
+            &Sequential,
+        )
+        .await;
+        let expected = coding.commitment();
+        let canonical_wire = coding.encode();
+
+        let mut alias_wire = Vec::new();
+        coding.inner().parent.write(&mut alias_wire);
+        alias.write(&mut alias_wire);
+        config.write(&mut alias_wire);
+        assert_ne!(alias_wire.as_slice(), canonical_wire.as_ref());
+
+        let decoded = Variant::decode_block(
+            canonical_wire.clone(),
+            &(),
+            ExpectedCommitment::Untrusted(expected),
+            &Sequential,
+        )
+        .await
+        .unwrap();
+        assert_eq!(decoded.commitment(), expected);
+        assert_eq!(decoded.encode(), canonical_wire);
+
+        assert!(matches!(
+            Variant::decode_block(
+                alias_wire.clone(),
+                &(),
+                ExpectedCommitment::Untrusted(expected),
+                &Sequential,
+            )
+            .await,
+            Err(commonware_codec::Error::Invalid(
+                "CodedBlock",
+                "commitment mismatch"
+            ))
+        ));
+        let trusted = Variant::decode_block(
+            alias_wire.clone(),
+            &(),
+            ExpectedCommitment::Trusted(expected),
+            &Sequential,
+        )
+        .await
+        .unwrap();
+        assert_eq!(trusted.commitment(), expected);
+        assert_eq!(trusted.encode().as_ref(), alias_wire.as_slice());
+        let delivered = execution_block(trusted.inner_digested());
+        assert_eq!(delivered.digest(), expected.block());
+        assert_eq!(delivered.inner().block(), coding.inner().execution.block());
     }
 
     /// Packs `count` copies of a typed envelope into one RLP string, which `network_decode` rejects
