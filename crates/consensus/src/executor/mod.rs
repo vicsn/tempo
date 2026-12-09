@@ -26,6 +26,7 @@ use tempo_payload_types::{TempoBuiltPayload, TempoPayloadAttributes};
 use tokio::sync::{oneshot, watch};
 use tracing::warn;
 
+mod acknowledgement;
 mod actor;
 mod ingress;
 

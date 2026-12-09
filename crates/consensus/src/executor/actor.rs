@@ -123,6 +123,7 @@ use tracing::{
 
 use super::{
     Config, ExecutionLayer, Finalized, Marshal,
+    acknowledgement::{covers_prefix, lookup_limit, requires_canonical_match},
     ingress::{Build, Command, Message, VerifyBlock},
 };
 use crate::{
@@ -1084,7 +1085,7 @@ where
             self.delivered_finalized_tip = (block.context().round, block.height(), block.digest());
         }
         self.deliveries_since_forkchoice += 1;
-        if block.height() <= self.local_state.finalized.0 {
+        if requires_canonical_match(block.height().get(), self.local_state.finalized.0.get()) {
             // NOTE: this block is already final on the execution layer. This
             // can happen if marshal is anchored below the EL and delivers
             // finalized blocks the EL already knows about. The execution layer
@@ -1144,29 +1145,33 @@ where
         ) else {
             return Ok(());
         };
-        if *lowest > finalized {
+        let Some(limit) = lookup_limit(lowest.get(), highest.get(), finalized.get()) else {
             return Ok(());
-        }
+        };
         let durable = self
             .execution_node
-            .durable_block_at_or_below((*highest).min(finalized).get())
+            .durable_block_at_or_below(limit)
             .wrap_err("failed reading the execution layer's durable block")?;
         let height = Height::new(durable.number);
         // `None` if the durable block is below every pending block.
         let Some(request) = self.pending_acknowledgements.get(&height) else {
             return Ok(());
         };
-        if request.block.digest().0 != durable.hash {
+        let matches_pending = request.block.digest().0 == durable.hash;
+        if !covers_prefix(limit, durable.number, matches_pending) {
             debug!(
                 durable.height = durable.number,
                 durable.hash = %durable.hash,
                 finalized.digest = %request.block.digest(),
-                "durable block conflicts with the finalized block at its height; \
-                waiting for the execution layer to unwind it",
+                limit,
+                "durable block does not witness the finalized prefix; waiting for persistence",
             );
             return Ok(());
         }
-        let pending = self.pending_acknowledgements.split_off(&height.next());
+        let pending = match durable.number.checked_add(1) {
+            Some(next) => self.pending_acknowledgements.split_off(&Height::new(next)),
+            None => BTreeMap::new(),
+        };
         for (_, request) in std::mem::replace(&mut self.pending_acknowledgements, pending) {
             self.acknowledge(request);
         }
@@ -2707,7 +2712,7 @@ fn is_stale_forkchoice(
     target: LocalState,
 ) -> eyre::Result<bool> {
     let execution_finalized = execution_node.finalized_num_hash();
-    if execution_finalized.number < target.finalized.0.get() {
+    if !requires_canonical_match(target.finalized.0.get(), execution_finalized.number) {
         return Ok(false);
     }
     let canonical_digest = execution_node

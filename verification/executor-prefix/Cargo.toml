@@ -1,0 +1,26 @@
+[package]
+name = "tempo-verification-executor"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+path = "../../crates/consensus/src/executor/formal/acknowledgement/mod.rs"
+
+[dependencies]
+commonware-verification-simplex = { path = "../../../monorepo-simplex-auditable/verification/simplex" }
+
+[package.metadata.charon]
+opaque = ["commonware_verification_simplex::formal::ancestry::history::step"]
+include = [
+    "commonware_verification_simplex::formal::ancestry::history::Head",
+    "commonware_verification_simplex::formal::ancestry::history::History",
+    "commonware_verification_simplex::formal::ancestry::history::Round",
+    "commonware_verification_simplex::formal::ancestry::history::Build",
+    "commonware_verification_simplex::formal::ancestry::history::Header",
+    "commonware_verification_simplex::formal::ancestry::history::Voter",
+    "commonware_verification_simplex::formal::ancestry::history::Shares",
+    "commonware_verification_simplex::formal::ancestry::history::Attempt",
+]
