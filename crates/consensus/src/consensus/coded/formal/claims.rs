@@ -17,6 +17,7 @@ use terms::binds_or_collides;
 /// **Decoding compares the execution parent and the block named by the commitment.** (Safety
 /// and liveness.) The digest predicate accepts exactly when the decoded execution parent equals
 /// the committed block. The decoder uses the predicate before accepting a coded candidate.
+/// Depends 57% on trusted code (statement 57%, assumptions 0%, plumbing 0%) of 14 lines.
 pub(crate) fn decoded_parent_digest_matches(input: &inputs::DecodedParentDigestMatches) -> bool {
     let inputs::DecodedParentDigestMatches {
         execution_parent,
@@ -29,6 +30,7 @@ pub(crate) fn decoded_parent_digest_matches(input: &inputs::DecodedParentDigestM
 /// **Application acceptance binds the full selected parent.** (Safety.) Acceptance requires the
 /// same view, all four coding commitment fields and the selected execution digest. Matching the
 /// execution digest alone leaves the coding commitment underconstrained.
+/// Depends 58% on trusted code (statement 37%, assumptions 21%, plumbing 0%) of 38 lines.
 pub(crate) fn accepted_parent_is_selected(input: &inputs::AcceptedParentIsSelected) -> bool {
     let inputs::AcceptedParentIsSelected {
         ref embedded,
@@ -47,6 +49,7 @@ pub(crate) fn accepted_parent_is_selected(input: &inputs::AcceptedParentIsSelect
 /// **Both threshold quorums include honest votes.** (Safety.) When both thresholds exceed the
 /// fault bound and the independent Byzantine participation counts stay within it, each count is
 /// strictly below its threshold. The two honest votes may come from different signers.
+/// Depends 100% on trusted code (statement 100%, assumptions 0%, plumbing 0%) of 15 lines.
 pub(crate) fn quorums_include_honest_votes(input: &inputs::QuorumsIncludeHonestVotes) -> bool {
     let inputs::QuorumsIncludeHonestVotes {
         ref quorum,
@@ -69,6 +72,7 @@ pub(crate) fn quorums_include_honest_votes(input: &inputs::QuorumsIncludeHonestV
 /// accepts, the fetched and embedded parents bind the selected parent and execution digest, or
 /// the distinct parents have the same context tag. This also covers certification without a
 /// local gate.
+/// Depends 91% on trusted code (statement 27%, assumptions 11%, plumbing 53%) of 182 lines.
 pub(crate) fn fresh_finality_binds_parent<THash: model::ContextHash>(
     hash: &THash,
     input: &inputs::FreshFinalityBindsParent,
@@ -110,6 +114,7 @@ pub(crate) fn fresh_finality_binds_parent<THash: model::ContextHash>(
 /// Verify-time eligibility also requires reusing the exact parent commitment
 /// and the active config. Embedded-context certification infers the route
 /// from a strictly later view in the same epoch.
+/// Depends 100% on trusted code (statement 30%, assumptions 13%, plumbing 57%) of 93 lines.
 pub(crate) fn reproposal_routing(input: &inputs::ReproposalRouting) -> bool {
     let eligible =
         matches!(

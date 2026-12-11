@@ -101,7 +101,7 @@ def formal.environment.model.Observation.releases
     else ok false
 
 /-- [tempo_verification_executor::formal::claims::acknowledgement_is_covered]:
-    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 11:0-23:1
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 12:0-24:1
     Visibility: public -/
 def formal.claims.acknowledgement_is_covered
   (input : formal.claims.inputs.AcknowledgementIsCovered) : RustM Bool := do
@@ -144,7 +144,7 @@ def formal.environment.model.admission
   else ok true
 
 /-- [tempo_verification_executor::formal::claims::redelivery_requires_canonical_hash]:
-    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 28:0-37:1
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 30:0-39:1
     Visibility: public -/
 def formal.claims.redelivery_requires_canonical_hash
   (input : formal.claims.inputs.RedeliveryRequiresCanonicalHash) :
@@ -181,7 +181,7 @@ def formal.environment.model.History.consistent
     else ok false
 
 /-- [tempo_verification_executor::formal::claims::acknowledged_prefix_agreement]:
-    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 43:0-59:1
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 46:0-62:1
     Visibility: public -/
 def formal.claims.acknowledged_prefix_agreement
   {T : Type _} (environmentmodelChainInst : formal.environment.model.Chain T)
@@ -363,7 +363,7 @@ def formal.environment.model.delivery.paired_delivery
     else ok none
 
 /-- [tempo_verification_executor::formal::claims::authenticated_acknowledgements_agree]:
-    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 66:0-93:1
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 70:0-97:1
     Visibility: public -/
 def formal.claims.authenticated_acknowledgements_agree
   {T : Type _} (environmentmodelChainInst : formal.environment.model.Chain T)

@@ -63,7 +63,7 @@ def formal.environment.model.admissible
   else ok false
 
 /-- [tempo_verification_notarization::formal::claims::fresh_notarization_has_assigned_shard_evidence]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 10:0-20:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 11:0-21:1 -/
 def formal.claims.fresh_notarization_has_assigned_shard_evidence
   (input : formal.claims.inputs.FreshNotarizationHasAssignedShardEvidence) :
   RustM Bool
@@ -245,7 +245,7 @@ def formal.environment.model.evidence
   else ok formal.environment.model.Evidence.Absent
 
 /-- [tempo_verification_notarization::formal::claims::assigned_shard_matches_vote]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 25:0-47:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 27:0-49:1 -/
 def formal.claims.assigned_shard_matches_vote
   (input : formal.claims.inputs.AssignedShardMatchesVote) : RustM Bool := do
   let e ←
@@ -302,7 +302,7 @@ def formal.claims.assigned_shard_matches_vote
     else ok false
 
 /-- [tempo_verification_notarization::formal::claims::counted_quorum_has_shards]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 53:0-66:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 56:0-69:1 -/
 def formal.claims.counted_quorum_has_shards
   (input : formal.claims.inputs.CountedQuorumHasShards) : RustM Bool := do
   let b ← notarization.supports_committee input.c.participants
@@ -395,7 +395,7 @@ def formal.environment.model.collect
   else ok none
 
 /-- [tempo_verification_notarization::formal::claims::authenticated_roster_has_shards]:
-    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 72:0-84:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/notarization/formal/claims.rs', lines 76:0-88:1 -/
 def formal.claims.authenticated_roster_has_shards
   (input : formal.claims.inputs.AuthenticatedRosterHasShards) :
   RustM Bool

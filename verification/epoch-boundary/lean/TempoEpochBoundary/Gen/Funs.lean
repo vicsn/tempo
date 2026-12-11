@@ -70,7 +70,7 @@ def formal.environment.model.Evidence.observe
     }
 
 /-- [tempo_verification_epoch_boundary::formal::claims::boundary_admission]:
-    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/claims.rs', lines 11:0-39:1 -/
+    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/claims.rs', lines 12:0-40:1 -/
 def formal.claims.boundary_admission
   (input : formal.claims.inputs.BoundaryAdmission) : RustM Bool := do
   let expected ←

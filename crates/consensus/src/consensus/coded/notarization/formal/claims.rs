@@ -7,6 +7,7 @@ use super::environment::model::{self, admissible};
 /// admissible `counts` has at least a decoding threshold of peer and local evidence, and at
 /// least threshold minus one peer checks. This accounts for the honest proposer without
 /// counting its local encoding as a peer check.
+/// Depends 90% on trusted code (statement 38%, assumptions 52%, plumbing 0%) of 29 lines.
 pub(crate) fn fresh_notarization_has_assigned_shard_evidence(
     input: &inputs::FreshNotarizationHasAssignedShardEvidence,
 ) -> bool {
@@ -22,6 +23,7 @@ pub(crate) fn fresh_notarization_has_assigned_shard_evidence(
 /// **Each counted honest vote matches its assigned index and commitment.** (Safety.) A counted
 /// peer check binds the member index and commitment, and local encoding is available only for
 /// the designated proposer. The check excludes another slot or commitment from the count.
+/// Depends 100% on trusted code (statement 20%, assumptions 36%, plumbing 44%) of 114 lines.
 pub(crate) fn assigned_shard_matches_vote(input: &inputs::AssignedShardMatchesVote) -> bool {
     let inputs::AssignedShardMatchesVote {
         member,
@@ -50,6 +52,7 @@ pub(crate) fn assigned_shard_matches_vote(input: &inputs::AssignedShardMatchesVo
 /// supported committee and a bounded Byzantine count, enough counted peer slots to complete the
 /// quorum imply a decoding threshold including any local slot and at least threshold minus one
 /// peer checks.
+/// Depends 82% on trusted code (statement 82%, assumptions 0%, plumbing 0%) of 17 lines.
 pub(crate) fn counted_quorum_has_shards(input: &inputs::CountedQuorumHasShards) -> bool {
     let inputs::CountedQuorumHasShards { c } = *input;
     if !super::super::supports_committee(c.participants) {
@@ -69,6 +72,7 @@ pub(crate) fn counted_quorum_has_shards(input: &inputs::CountedQuorumHasShards) 
 /// scanning the supplied roster succeeds and its votes reach quorum within the fault bound, the
 /// roster provides enough honest assigned slots. Scanning indexes independently attributed
 /// members and rejects unsupported honest votes.
+/// Depends 98% on trusted code (statement 18%, assumptions 48%, plumbing 32%) of 154 lines.
 pub(crate) fn authenticated_roster_has_shards(
     input: &inputs::AuthenticatedRosterHasShards,
 ) -> bool {

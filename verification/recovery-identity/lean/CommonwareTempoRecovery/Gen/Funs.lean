@@ -169,7 +169,7 @@ def formal.environment.model.accepts_whole
   | core.result.Result.Err _ => ok false
 
 /-- [tempo_verification_recovery::formal::claims::delivered_execution_agrees]:
-    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 20:0-46:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 21:0-47:1 -/
 def formal.claims.delivered_execution_agrees
   {T : Type _} (environmentmodelIdentityInst :
   formal.environment.model.Identity T) (identity : T)
@@ -207,7 +207,7 @@ def formal.claims.delivered_execution_agrees
   else ok true
 
 /-- [tempo_verification_recovery::formal::claims::checked_wire_agrees]:
-    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 51:0-75:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 53:0-77:1 -/
 def formal.claims.checked_wire_agrees
   {T : Type _} (environmentmodelIdentityInst :
   formal.environment.model.Identity T) (identity : T)
@@ -253,7 +253,7 @@ def recovery.retain_wire
   else ok none
 
 /-- [tempo_verification_recovery::formal::claims::decoded_wire_is_retained]:
-    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 80:0-86:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 83:0-89:1 -/
 def formal.claims.decoded_wire_is_retained
   (input : formal.claims.inputs.DecodedWireIsRetained) : RustM Bool := do
   let o ← recovery.retain_wire input.unread input.received

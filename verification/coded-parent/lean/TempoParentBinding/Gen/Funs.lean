@@ -85,7 +85,7 @@ def parent_binding.execution_parent_matches
   corecmpPartialEqInst.eq execution_parent committed_block
 
 /-- [tempo_parent_binding::formal::claims::decoded_parent_digest_matches]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 20:0-27:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 21:0-28:1 -/
 def formal.claims.decoded_parent_digest_matches
   (input : formal.claims.inputs.DecodedParentDigestMatches) : RustM Bool := do
   let b ←
@@ -127,7 +127,7 @@ def formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment :
 }
 
 /-- [tempo_parent_binding::formal::claims::accepted_parent_is_selected]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 32:0-45:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 34:0-47:1 -/
 def formal.claims.accepted_parent_is_selected
   (input : formal.claims.inputs.AcceptedParentIsSelected) : RustM Bool := do
   let (i, c) := input.embedded
@@ -157,7 +157,7 @@ def formal.claims.accepted_parent_is_selected
   else ok true
 
 /-- [tempo_parent_binding::formal::claims::quorums_include_honest_votes]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 50:0-64:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 53:0-67:1 -/
 def formal.claims.quorums_include_honest_votes
   (input : formal.claims.inputs.QuorumsIncludeHonestVotes) : RustM Bool := do
   if input.quorum.notarize <= input.quorum.fault_bound
@@ -361,7 +361,7 @@ def formal.environment.commonware.decisions.verify_proposal
   | core.result.Result.Err err => ok (core.result.Result.Err err)
 
 /-- [tempo_parent_binding::formal::claims::fresh_finality_binds_parent]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 72:0-107:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 76:0-111:1 -/
 def formal.claims.fresh_finality_binds_parent
   {THash : Type _} (environmentmodelContextHashInst :
   formal.environment.model.ContextHash THash) (hash : THash)
@@ -460,7 +460,7 @@ def formal.environment.commonware.decisions.is_valid_reproposal_at_verify
     last
 
 /-- [tempo_parent_binding::formal::claims::reproposal_routing]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 113:0-140:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 118:0-145:1 -/
 def formal.claims.reproposal_routing
   (input : formal.claims.inputs.ReproposalRouting) : RustM Bool := do
   let r ←

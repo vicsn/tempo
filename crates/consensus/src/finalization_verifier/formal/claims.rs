@@ -9,6 +9,7 @@ use super::{super::rules, environment::model};
 /// verifier must authenticate the certificate, its payload must match the block,
 /// and the block must lie in the certificate's epoch. A key from another scope
 /// or a mismatch between the body and header must not establish finality.
+/// Depends 75% on trusted code (statement 42%, assumptions 33%, plumbing 0%) of 69 lines.
 pub(crate) fn binds_finality(input: &inputs::BindsFinality) -> bool {
     let inputs::BindsFinality {
         body_valid,
@@ -43,6 +44,7 @@ pub(crate) fn binds_finality(input: &inputs::BindsFinality) -> bool {
 /// An accepted tip installs a DKG outcome at its own block or an authenticated ancestor
 /// precisely when that block ends an epoch and the outcome describes the next epoch.
 /// Otherwise a peer could install a verifier without authenticating its introduction.
+/// Depends 84% on trusted code (statement 49%, assumptions 35%, plumbing 0%) of 37 lines.
 pub(crate) fn binds_boundary(input: &inputs::BindsBoundary) -> bool {
     let inputs::BindsBoundary {
         accepted_tip,
@@ -66,6 +68,7 @@ pub(crate) fn binds_boundary(input: &inputs::BindsBoundary) -> bool {
 /// A rotation removes every fallback in its epoch range while preserving
 /// scopes already authenticated for their epoch and earlier fallback scopes.
 /// Marshal can still check historical finalizations using retained scopes.
+/// Depends 73% on trusted code (statement 73%, assumptions 0%, plumbing 0%) of 11 lines.
 pub(crate) fn retires_fallbacks(input: &inputs::RetiresFallbacks) -> bool {
     let inputs::RetiresFallbacks {
         fallback,
@@ -79,6 +82,7 @@ pub(crate) fn retires_fallbacks(input: &inputs::RetiresFallbacks) -> bool {
 /// installs and the certificate names its successor, acceptance requires a valid body, matching
 /// digest and epoch, and authentication by the boundary key. The old fallback may itself
 /// approve the certificate.
+/// Depends 77% on trusted code (statement 32%, assumptions 45%, plumbing 0%) of 102 lines.
 pub(crate) fn finality_after_boundary(input: &inputs::FinalityAfterBoundary) -> bool {
     let inputs::FinalityAfterBoundary {
         ref boundary,

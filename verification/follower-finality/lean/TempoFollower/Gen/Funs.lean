@@ -73,7 +73,7 @@ def formal.environment.model.accept
   else ok false
 
 /-- [tempo_verification_follower::formal::claims::binds_finality]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 12:0-40:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 13:0-41:1 -/
 def formal.claims.binds_finality
   (input : formal.claims.inputs.BindsFinality) : RustM Bool := do
   let b ←
@@ -135,7 +135,7 @@ def formal.environment.model.install_boundary
   else ok false
 
 /-- [tempo_verification_follower::formal::claims::binds_boundary]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 46:0-63:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 48:0-65:1 -/
 def formal.claims.binds_boundary
   (input : formal.claims.inputs.BindsBoundary) : RustM Bool := do
   let b ←
@@ -165,7 +165,7 @@ def rules.retain_scope
   else ok true
 
 /-- [tempo_verification_follower::formal::claims::retires_fallbacks]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 69:0-76:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 72:0-79:1 -/
 def formal.claims.retires_fallbacks
   (input : formal.claims.inputs.RetiresFallbacks) : RustM Bool := do
   let b ← rules.retain_scope input.fallback input.scope input.rotation
@@ -184,7 +184,7 @@ def formal.environment.model.Boundary.installs
     self.height self.epoch_end self.next_epoch self.outcome_epoch
 
 /-- [tempo_verification_follower::formal::claims::finality_after_boundary]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 82:0-114:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 86:0-118:1 -/
 def formal.claims.finality_after_boundary
   (input : formal.claims.inputs.FinalityAfterBoundary) : RustM Bool := do
   let b ← formal.environment.model.Boundary.installs input.boundary

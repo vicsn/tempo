@@ -11,6 +11,7 @@ pub mod inputs;
 /// `input` admits its evidence, that evidence records a passing parent, context, header,
 /// execution and boundary check. Optimistic notarization and durability-only certification
 /// cannot serve as that witness.
+/// Depends 80% on trusted code (statement 28%, assumptions 52%, plumbing 0%) of 64 lines.
 pub(crate) fn fresh_witness_has_passed_all_checks(
     input: &inputs::FreshWitnessHasPassedAllChecks,
 ) -> bool {
@@ -34,6 +35,7 @@ pub(crate) fn fresh_witness_has_passed_all_checks(
 /// When `input` supplies an eligible witness for the finalized parent, context and
 /// commitment under `bind`, either the finalized block passed every check or a distinct
 /// observed block opened the same commitment. This links a witness to a specific block.
+/// Depends 83% on trusted code (statement 39%, assumptions 44%, plumbing 0%) of 75 lines.
 pub(crate) fn finalized_subject_is_valid<T: Bind>(
     bind: &T,
     input: &inputs::FinalizedSubjectIsValid,
@@ -68,6 +70,7 @@ pub(crate) fn finalized_subject_is_valid<T: Bind>(
 /// supplies an admissible finalize quorum and its corresponding observations, the
 /// selected witness clears every check or opens a collision under `bind`. Inline uses
 /// a prior notarizer. Deferred and coded modes use the honest finalizer's own receipt.
+/// Depends 95% on trusted code (statement 18%, assumptions 77%, plumbing 0%) of 255 lines.
 pub(crate) fn certified_application_witness<T: Bind>(
     bind: &T,
     input: &inputs::CertifiedApplicationWitness,
@@ -88,6 +91,7 @@ pub(crate) fn certified_application_witness<T: Bind>(
 /// **An execution callback is specific to its checked subject.** (Safety.)
 /// The executor's verdict is forwarded unmodified exactly when the callback's
 /// block, parent and full consensus context match the pending request.
+/// Depends 46% on trusted code (statement 46%, assumptions 0%, plumbing 0%) of 28 lines.
 pub(crate) fn callback_preserves_checked_subject(
     input: &inputs::CallbackPreservesCheckedSubject,
 ) -> bool {

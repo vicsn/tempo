@@ -17,6 +17,13 @@ environment alongside the claim for the evidence supplied by callers. Applying a
 a live node requires evidence for any async caller, cryptographic operation or durable write
 represented by an input.
 
+The coverage line in each claim counts distinct Rust source lines in functions
+reachable within its extracted crate. The trusted share covers the statement,
+assumptions and plumbing in formal modules. The remaining share is production
+code. The source-checked Marshal projections under `formal/environment/commonware`
+count as trusted plumbing. For composed claims, the percentage covers Tempo.
+The imported Simplex functions are measured in the Commonware checkout.
+
 | Target | Production boundary |
 | --- | --- |
 | [finalized-validity](finalized-validity/README.md) | Application checks supporting a fresh finalization |
@@ -44,10 +51,11 @@ Commonware Simplex proof from a sibling checkout named
 authenticated quorum and causal rotating ancestry modules. Extraction
 checks the companion Rust crate, production decision sources, generated semantics,
 and imported proof modules against
-`commonware-proof.sha256`. The manifest pins the companion at
-`a255772fa7f4730e24e680d4c6f904a069bb1496`. Both compositions use those
-sources, while `Cargo.lock` continues to select the registry release above. Both compositions refer to the companion Rust
-crate by path. During extraction, the linker compares copies of Commonware
-declarations to the pinned owner's generated definitions and binds external
-functions to their Rust-qualified names. Lean checks the imported functions
-against the types Aeneas emitted for their callers.
+`commonware-proof.sha256`. The manifest pins the sources from
+`a255772fa7f4730e24e680d4c6f904a069bb1496` with the claim coverage comments
+and their generated source locations. Both compositions refer to the companion
+Rust crate by path. `Cargo.lock` continues to select the registry release above.
+During extraction, the linker compares copies of Commonware declarations to the
+pinned owner's generated definitions and binds external functions to their
+Rust-qualified names. Lean checks the imported functions against the types
+Aeneas emitted for their callers.

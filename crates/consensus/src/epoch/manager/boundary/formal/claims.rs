@@ -8,6 +8,7 @@ pub(crate) mod inputs;
 /// epoch and the committee agree, and any present certificate names the supplied outgoing
 /// epoch. Admission preserves the supplied floor and timestamp. The installed scheme and its
 /// floor depend on this decision.
+/// Depends 65% on trusted code (statement 48%, assumptions 17%, plumbing 0%) of 60 lines.
 pub(crate) fn boundary_admission(input: &inputs::BoundaryAdmission) -> bool {
     let inputs::BoundaryAdmission {
         ref evidence,

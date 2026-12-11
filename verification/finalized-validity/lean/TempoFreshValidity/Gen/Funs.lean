@@ -193,7 +193,7 @@ def formal.environment.model.evidence.witness_vote
     ok formal.environment.model.evidence.ApplicationVote.Finalize
 
 /-- [tempo_verification_fresh_validity::formal::claims::fresh_witness_has_passed_all_checks]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 14:0-31:1 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 15:0-32:1 -/
 def formal.claims.fresh_witness_has_passed_all_checks
   (input : formal.claims.inputs.FreshWitnessHasPassedAllChecks) :
   RustM Bool
@@ -235,7 +235,7 @@ def formal.claims.fresh_witness_has_passed_all_checks
   else ok true
 
 /-- [tempo_verification_fresh_validity::formal::claims::finalized_subject_is_valid]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 37:0-65:1 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 39:0-67:1 -/
 def formal.claims.finalized_subject_is_valid
   {T : Type _} (environmentmodelevidenceBindInst :
   formal.environment.model.evidence.Bind T) (bind : T)
@@ -622,7 +622,7 @@ def formal.environment.model.quorum.review_finalization
               receipts bind n f q review 0#usize
 
 /-- [tempo_verification_fresh_validity::formal::claims::certified_application_witness]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 71:0-86:1 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 74:0-89:1 -/
 def formal.claims.certified_application_witness
   {T : Type _} (environmentmodelevidenceBindInst :
   formal.environment.model.evidence.Bind T) (bind : T)
@@ -644,7 +644,7 @@ def formal.claims.certified_application_witness
   ok (¬ b)
 
 /-- [tempo_verification_fresh_validity::formal::claims::callback_preserves_checked_subject]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 91:0-103:1 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 95:0-107:1 -/
 def formal.claims.callback_preserves_checked_subject
   (input : formal.claims.inputs.CallbackPreservesCheckedSubject) :
   RustM Bool
