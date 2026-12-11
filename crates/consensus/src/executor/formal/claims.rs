@@ -1,6 +1,6 @@
 //! Executable acknowledgement properties.
 
-use super::environment::model::{Chain, delivery::paired_delivery};
+use super::environment::model::{Chain, delivery::admitted, output};
 use crate::acknowledgement::admits_redelivery;
 
 #[path = "claims/inputs.rs"]
@@ -64,37 +64,39 @@ pub fn acknowledged_prefix_agreement<T: Chain>(
         || left.disk_hash == right.disk_hash
 }
 
-/// **Authenticated acknowledgements agree.** (Safety.) If the paired row of
-/// the sealed Commonware histories supplies both delivered payloads, the first
-/// release at the queried height in each response sequence agrees when both
-/// releases are consistent under `chain`. Replicas can observe different
-/// stale responses, persistence endpoints and finality floors.
-/// Depends 73% on trusted code (statement 19%, assumptions 54%, plumbing 0%) of 147 lines.
+/// **Authenticated acknowledgement logs are prefix comparable.** (Safety.) After a
+/// shared floor, independently observed honest execution acknowledgement logs may
+/// end at different positions. Given authenticated consensus output prefixes at their
+/// own observation times, each recorded hash needs its own first successful release
+/// by that observation and ancestry evidence for the corresponding consensus block.
+/// The shorter log equals the prefix of the longer log, including empty logs.
+/// This covers block identities in one ordinary rotating epoch. Upstream obligations
+/// include cryptographic attribution, causal receipt and release timestamps, the
+/// mapping from the shared consensus floor to the execution floor, the projection
+/// of live Marshal and executor events (including across epochs and recovery),
+/// and execution hash and ancestry binding. Actor scheduling and transaction
+/// decoding and linearization within blocks remain outside the claim.
+/// Depends 79% on trusted code (statement 12%, assumptions 67%, plumbing 0%) of 189 lines.
 pub fn authenticated_acknowledgements_agree<T: Chain>(
     chain: &T,
     input: &inputs::AuthenticatedAcknowledgementsAgree,
 ) -> bool {
-    let inputs::AuthenticatedAcknowledgementsAgree {
-        left,
-        right,
-        height,
-        transcript,
-        rows,
-    } = input;
-    let height = *height;
-    let Some((left_payload, right_payload)) = paired_delivery(transcript, rows) else {
-        return true;
-    };
-    if left.finalized_payload != left_payload || right.finalized_payload != right_payload {
-        return true;
-    }
-    let Some(left) = left.select_release(height) else {
-        return true;
-    };
-    let Some(right) = right.select_release(height) else {
-        return true;
-    };
-    !left.consistent(chain, height)
-        || !right.consistent(chain, height)
-        || left.disk_hash == right.disk_hash
+    !admitted(
+        &input.transcript,
+        &input.rows,
+        &input.left_consensus,
+        &input.right_consensus,
+    ) || !output::bound_log(
+        chain,
+        input.execution_floor,
+        input.left_consensus.at,
+        &input.left,
+        &input.left_consensus.entries,
+    ) || !output::bound_log(
+        chain,
+        input.execution_floor,
+        input.right_consensus.at,
+        &input.right,
+        &input.right_consensus.entries,
+    ) || output::prefix_comparable(&input.left, &input.right)
 }

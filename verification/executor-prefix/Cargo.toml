@@ -17,10 +17,10 @@ arbitrary = { version = "1.4", features = ["derive"], optional = true }
 commonware-verification-simplex = { path = "../../../monorepo-simplex-auditable/verification/simplex" }
 
 [package.metadata.charon]
-opaque = ["commonware_verification_simplex::formal::environment::model::history::evaluate_at"]
+opaque = ["commonware_verification_simplex::formal::environment::model::history::outputs_admitted"]
 include = [
-    "commonware_verification_simplex::formal::environment::model::history::Head",
-    "commonware_verification_simplex::formal::environment::model::history::History",
+    "commonware_verification_simplex::formal::environment::model::history::Observation",
+    "commonware_verification_simplex::formal::environment::model::history::Output",
     "commonware_verification_simplex::formal::environment::model::history::Round",
     "commonware_verification_simplex::formal::environment::model::history::Build",
     "commonware_verification_simplex::formal::environment::model::history::Header",

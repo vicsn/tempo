@@ -9,11 +9,12 @@ calls `drain_prefix` with the returned endpoint and the pending map.
 ## What an auditor reads
 
 - [`claims.rs`](../../crates/consensus/src/executor/formal/claims.rs) states the properties. Read every claim.
-- [`claims/inputs.rs`](../../crates/consensus/src/executor/formal/claims/inputs.rs) lists the independent durability response sequences and Commonware history rows. Read every field.
+- [`claims/inputs.rs`](../../crates/consensus/src/executor/formal/claims/inputs.rs) lists the independent ordered logs, durability responses, consensus observations and Commonware history rows. Read every field.
 - [`environment/model.rs`](../../crates/consensus/src/executor/formal/environment/model.rs) defines the storage and ancestry contracts. Read each observation and consistency condition.
-- [`environment/model/delivery.rs`](../../crates/consensus/src/executor/formal/environment/model/delivery.rs) uses the paired observation from Commonware's `history::evaluate_at`. Read the observation and sealing requirements.
+- [`environment/model/delivery.rs`](../../crates/consensus/src/executor/formal/environment/model/delivery.rs) checks both independently supplied consensus outputs against Commonware's authenticated lineage.
+- [`environment/model/output.rs`](../../crates/consensus/src/executor/formal/environment/model/output.rs) binds ordered post-floor execution acknowledgement logs to those consensus outputs and compares the overlapping positions.
 - [`fuzz.rs`](../../crates/consensus/src/executor/formal/fuzz.rs) runs the same claims with symbolic execution identities. Review it as test code.
-- [`tests.rs`](../../crates/consensus/src/executor/formal/tests.rs) exercises the real acknowledgement decisions and histories that seal at different views. Review it as test code.
+- [`tests.rs`](../../crates/consensus/src/executor/formal/tests.rs) exercises the real acknowledgement decisions and unequal-length logs observed at different times after different seals. Review it as test code.
 
 ## What is proved
 
@@ -22,15 +23,20 @@ calls `drain_prefix` with the returned endpoint and the pending map.
 | A released height is covered by a matching persisted endpoint inside the requested range. | `acknowledgement_is_covered` | Safety |
 | Redelivery at or below the tracked finality floor requires a canonical hash match. | `redelivery_requires_canonical_hash` | Safety |
 | Two durable releases at a shared height agree when they have consistent ancestry and the same delivered payload. | `acknowledged_prefix_agreement` | Safety |
-| The first release at the queried height in each response sequence agrees under the paired delivery and ancestry premises. | `authenticated_acknowledgements_agree` | Safety |
+| At independently chosen observations, either honest acknowledgement log is a prefix of the other. | `authenticated_acknowledgements_agree` | Safety |
+
+The authenticated claim compares ordered execution block identities at two
+independent observations. Chan and Pass state their consistency theorem for
+transaction sequences linearized from finalized blocks.
+[Simplex Consensus, Theorem 3.1](https://eprint.iacr.org/2023/463.pdf#page=14)
 
 ## Environment contracts
 
 - Marshal delivers contiguous, ordered finalized ancestry. The pending map
   represents the unacknowledged suffix of each such stream. Each execution
   observation refers to its own authenticated branch. The actor-to-history
-  projection identifies the shared delivery row and binds each independently
-  observed delivered payload to its corresponding entry. Crypto attribution,
+  projection supplies each replica's own observed consensus output prefix and
+  binds its delivered payloads to the corresponding entries. Crypto attribution,
   event ordering and a common trusted epoch floor are upstream premises.
 - After a VALID delivery, the executor inserts the request. At or below
   tracked finality, insertion also requires a canonical hash at the delivered
@@ -61,12 +67,13 @@ calls `drain_prefix` with the returned endpoint and the pending map.
 
 | Gap | Why |
 | --- | --- |
-| Authenticated receipt and delivery projection | The model takes Commonware's authenticated history rows and the shared trusted floor as inputs. Connecting live votes and deliveries to those rows is an upstream obligation. |
+| Authenticated receipt and delivery projection | The model checks supplied consensus output prefixes against the authenticated history rows and each observation time in one ordinary rotating epoch. Connecting live votes, deliveries and ordered acknowledgements to those observations, including after recovery and across epochs, is an upstream obligation. |
+| Transaction outputs | The logs record block heights and execution identities. Decoding transaction sequences and deriving a transaction log from a block are outside the claim. |
 | Engine API transitions, storage recovery and hashing | Persistence and validated-header ancestry are supplied by the environment. The model checks each replica's consistency equations. |
 | Actor scheduling, map and channel operations, waiter delivery and eventual persistence | The release claims run `drain_prefix` with a single-key observation of the ordered split. Production uses `BTreeMap::split_off`, which the pinned extractor emits as an opaque operation. The actor supplies the current range and exact-height map entry. |
 
 ## Running it
 
 Run `verification/check.sh executor-prefix` from the repository root with the
-[pinned Commonware proof checkout](../README.md). Lean applies Commonware's
-`history.evaluate_at_agreement` to the selected delivery and both final seals.
+[pinned Commonware proof checkout](../README.md). Lean uses Commonware's
+independently observed output theorem at every index shared by the two logs.

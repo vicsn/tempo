@@ -1,8 +1,12 @@
 //! Owned inputs to the verification claims.
 
-use commonware_verification_simplex::formal::environment::model::history::Round;
+use commonware_verification_simplex::formal::environment::model::history::{
+    Observation as ConsensusObservation, Round,
+};
 
-use super::super::environment::model::{History, Observation, Responses, delivery::Transcript};
+use super::super::environment::model::{
+    History, Observation, delivery::Transcript, output::AcknowledgedBlock,
+};
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct AcknowledgementIsCovered {
@@ -27,9 +31,11 @@ pub struct AcknowledgedPrefixAgreement {
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct AuthenticatedAcknowledgementsAgree {
-    pub left: Responses,
-    pub right: Responses,
-    pub height: u64,
+    pub left: Vec<AcknowledgedBlock>,
+    pub right: Vec<AcknowledgedBlock>,
+    pub execution_floor: u64,
+    pub left_consensus: ConsensusObservation,
+    pub right_consensus: ConsensusObservation,
     pub transcript: Transcript,
     pub rows: Vec<Round>,
 }

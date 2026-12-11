@@ -2,6 +2,8 @@
 
 #[path = "model/delivery.rs"]
 pub(crate) mod delivery;
+#[path = "model/output.rs"]
+pub(crate) mod output;
 
 use crate::acknowledgement::{drain_prefix, lookup_limit, release_endpoint};
 

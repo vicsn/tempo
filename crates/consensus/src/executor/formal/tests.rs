@@ -10,11 +10,11 @@ use super::{
             AuthenticatedAcknowledgementsAgree, RedeliveryRequiresCanonicalHash,
         },
     },
-    environment::model::{self, Observation, delivery as transport},
+    environment::model::{self, Observation, delivery as transport, output},
 };
 use crate::acknowledgement::admits_redelivery;
 use commonware_verification_simplex::formal::environment::model::history::{
-    Attempt, Build, Header, Round, Shares, Voter,
+    Attempt, Build, Header, Observation as ConsensusOutput, Output, Round, Shares, Voter,
 };
 
 fn build(parent: u64, captured_payload: u64, payload: u64, at: u64, finalized: bool) -> Build {
@@ -61,21 +61,27 @@ fn round(left: Option<Build>, right: Option<Build>, at: u64) -> Round {
 }
 
 #[test]
-fn selected_delivery_is_common_to_differently_sealed_histories() {
+fn independently_observed_acknowledgement_logs_share_a_prefix() {
     let left = build(0, 99, 7, 10, true);
     let right = build(0, 99, 7, 10, false);
-    let right_tip = build(1, 7, 8, 20, true);
-    let rows = [
+    let right_tip = build(1, 7, 8, 30, true);
+    let mut skipped = round(None, None, 20);
+    skipped.voters[0].decision.right = Some(Attempt {
+        issued: 24,
+        signed: None,
+        observed: None,
+        received: 0,
+    });
+    let rows = vec![
         round(Some(left), Some(right), 10),
-        round(None, Some(right_tip), 20),
+        skipped,
+        round(None, Some(right_tip), 30),
     ];
-    let mut transcript = transport::Transcript {
+    let transcript = transport::Transcript {
         committee: 1,
         floor: 0,
         payload: 99,
-        delivery: 0,
     };
-    assert_eq!(transport::paired_delivery(&transcript, &rows), Some((7, 7)));
 
     struct Chain;
     impl model::Chain for Chain {
@@ -90,95 +96,133 @@ fn selected_delivery_is_common_to_differently_sealed_histories() {
             }
         }
     }
-    let first = model::History {
-        release: model::Observation {
-            lowest_pending: 1,
-            highest_pending: 1,
-            tracked_finalized: 1,
-            persisted_height: 1,
-            persisted_digest: 7,
-            pending_digest: Some(7),
-            query_pending: true,
-        },
-        disk_hash: 7,
-        finalized_payload: 7,
-    };
-    let second = model::History {
-        release: model::Observation {
-            lowest_pending: 1,
-            highest_pending: 2,
-            tracked_finalized: 2,
-            persisted_height: 2,
-            persisted_digest: 8,
-            pending_digest: Some(8),
-            query_pending: true,
-        },
-        disk_hash: 7,
-        finalized_payload: 7,
-    };
-    // Each provider reports a stale endpoint before its matching response.
-    // The replicas observe different heights and different stale digests.
-    let first_responses = [
-        Observation {
-            persisted_digest: 41,
-            ..first.release
-        },
-        Observation { ..first.release },
-    ];
-    let second_responses = [
-        Observation {
-            persisted_digest: 42,
-            ..second.release
-        },
-        Observation { ..second.release },
-    ];
-    assert_eq!(
-        first_responses.map(|response| response.releases(1)),
-        [false, true]
-    );
-    assert_eq!(
-        second_responses.map(|response| response.releases(1)),
-        [false, true]
-    );
-    assert!(first.consistent(&Chain, 1));
-    assert!(second.consistent(&Chain, 1));
-    transcript.delivery = 1;
-    assert_eq!(transport::paired_delivery(&transcript, &rows), None);
 
-    transcript.delivery = 0;
-    let input = AuthenticatedAcknowledgementsAgree {
-        left: model::Responses {
-            reads: first_responses.into(),
-            disk_hash: first.disk_hash,
-            finalized_payload: first.finalized_payload,
+    let block = |height, hash, endpoint, pending, stale, released_at| output::AcknowledgedBlock {
+        height,
+        released_at,
+        responses: model::Responses {
+            reads: vec![
+                Observation {
+                    lowest_pending: 1,
+                    highest_pending: endpoint,
+                    tracked_finalized: endpoint,
+                    persisted_height: endpoint,
+                    persisted_digest: stale,
+                    pending_digest: Some(pending),
+                    query_pending: true,
+                },
+                Observation {
+                    lowest_pending: 1,
+                    highest_pending: endpoint,
+                    tracked_finalized: endpoint,
+                    persisted_height: endpoint,
+                    persisted_digest: pending,
+                    pending_digest: Some(pending),
+                    query_pending: true,
+                },
+            ],
+            finalized_payload: hash,
+            disk_hash: hash,
         },
-        right: model::Responses {
-            reads: second_responses.into(),
-            disk_hash: second.disk_hash,
-            finalized_payload: second.finalized_payload,
-        },
-        height: 1,
-        transcript,
-        rows: rows.into(),
     };
+    let log_entry = |view, parent, payload| Output {
+        view,
+        parent,
+        payload,
+    };
+    let mut input = AuthenticatedAcknowledgementsAgree {
+        left: vec![block(1, 7, 1, 7, 41, 16)],
+        right: vec![block(1, 7, 2, 8, 42, 36), block(2, 8, 2, 8, 42, 36)],
+        execution_floor: 0,
+        left_consensus: ConsensusOutput {
+            at: 16,
+            entries: vec![log_entry(1, 0, 7)],
+        },
+        right_consensus: ConsensusOutput {
+            at: 36,
+            entries: vec![log_entry(1, 0, 7), log_entry(3, 1, 8)],
+        },
+        transcript,
+        rows,
+    };
+
+    let authenticated = |input: &AuthenticatedAcknowledgementsAgree| {
+        transport::admitted(
+            &input.transcript,
+            &input.rows,
+            &input.left_consensus,
+            &input.right_consensus,
+        )
+    };
+    let right_bound = |input: &AuthenticatedAcknowledgementsAgree| {
+        output::bound_log(
+            &Chain,
+            input.execution_floor,
+            input.right_consensus.at,
+            &input.right,
+            &input.right_consensus.entries,
+        )
+    };
+    assert!(authenticated(&input));
+    assert!(output::bound_log(
+        &Chain,
+        input.execution_floor,
+        input.left_consensus.at,
+        &input.left,
+        &input.left_consensus.entries,
+    ));
+    assert!(right_bound(&input));
+    assert!(output::prefix_comparable(&input.left, &input.right));
+    assert!(output::prefix_comparable(&input.right, &input.left));
     assert!(claims::authenticated_acknowledgements_agree(&Chain, &input));
 
-    let conflicting = [
-        round(Some(left), Some(build(0, 99, 42, 10, false)), 10),
-        round(None, Some(right_tip), 20),
-    ];
-    assert_eq!(
-        transport::paired_delivery(&input.transcript, &conflicting),
-        None
-    );
     let local = AcknowledgedPrefixAgreement {
-        left: input.left.select_release(1).expect("left release"),
-        right: input.right.select_release(1).expect("right release"),
-        height: input.height,
+        left: input.left[0]
+            .responses
+            .select_release(1)
+            .expect("left release"),
+        right: input.right[0]
+            .responses
+            .select_release(1)
+            .expect("right release"),
+        height: 1,
     };
     assert_eq!(local.left.release.persisted_height, 1);
     assert_eq!(local.right.release.persisted_height, 2);
     assert!(claims::acknowledged_prefix_agreement(&Chain, &local));
+
+    let full_left = [block(1, 7, 1, 7, 41, 16), block(2, 8, 2, 8, 41, 36)];
+    assert!(output::prefix_comparable(&full_left, &input.right));
+    input.right[1].responses.disk_hash = 42;
+    assert!(!right_bound(&input));
+    assert!(!output::prefix_comparable(&full_left, &input.right));
+    assert!(output::prefix_comparable(&input.left, &input.right));
+    input.right[1].responses.disk_hash = 8;
+
+    input.right[0].responses.disk_hash = 42;
+    assert!(!right_bound(&input));
+    assert!(!output::prefix_comparable(&input.left, &input.right));
+    input.right[0].responses.disk_hash = 7;
+    input.right.swap(0, 1);
+    assert!(!right_bound(&input));
+    input.right.swap(0, 1);
+    input.right[1].responses.reads[1].query_pending = false;
+    assert!(!right_bound(&input));
+    input.right[1].responses.reads[1].query_pending = true;
+    input.right[1].released_at = 37;
+    assert!(!right_bound(&input));
+    input.right[1].released_at = 36;
+    input.right_consensus.at = 34;
+    assert!(!authenticated(&input));
+    input.right_consensus.at = 36;
+    input.right_consensus.entries[0].payload = 42;
+    assert!(!authenticated(&input));
+    input.right_consensus.entries[0].payload = 7;
+    input.left.clear();
+    input.left_consensus.entries.clear();
+    input.left_consensus.at = 0;
+    assert!(authenticated(&input));
+    assert!(claims::authenticated_acknowledgements_agree(&Chain, &input));
 }
 
 #[test]

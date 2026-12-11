@@ -22,7 +22,7 @@ set_option maxRecDepth 2048
 namespace tempo_verification_executor
 
 /-- [tempo_verification_executor::formal::environment::model::Observation]
-    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 12:0-20:1
+    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 14:0-22:1
     Visibility: public -/
 structure formal.environment.model.Observation where
   lowest_pending : Std.U64
@@ -34,14 +34,14 @@ structure formal.environment.model.Observation where
   query_pending : Bool
 
 /-- [tempo_verification_executor::formal::claims::inputs::AcknowledgementIsCovered]
-    Source: '../../crates/consensus/src/executor/formal/claims/inputs.rs', lines 8:0-11:1
+    Source: '../../crates/consensus/src/executor/formal/claims/inputs.rs', lines 12:0-15:1
     Visibility: public -/
 structure formal.claims.inputs.AcknowledgementIsCovered where
   observation : formal.environment.model.Observation
   height : Std.U64
 
 /-- [tempo_verification_executor::formal::claims::inputs::RedeliveryRequiresCanonicalHash]
-    Source: '../../crates/consensus/src/executor/formal/claims/inputs.rs', lines 14:0-19:1
+    Source: '../../crates/consensus/src/executor/formal/claims/inputs.rs', lines 18:0-23:1
     Visibility: public -/
 structure formal.claims.inputs.RedeliveryRequiresCanonicalHash where
   delivered : Std.U64
@@ -50,7 +50,7 @@ structure formal.claims.inputs.RedeliveryRequiresCanonicalHash where
   canonical : Option Std.U64
 
 /-- [tempo_verification_executor::formal::environment::model::History]
-    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 77:0-81:1
+    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 79:0-83:1
     Visibility: public -/
 structure formal.environment.model.History where
   release : formal.environment.model.Observation
@@ -58,7 +58,7 @@ structure formal.environment.model.History where
   finalized_payload : Std.U64
 
 /-- [tempo_verification_executor::formal::claims::inputs::AcknowledgedPrefixAgreement]
-    Source: '../../crates/consensus/src/executor/formal/claims/inputs.rs', lines 22:0-26:1
+    Source: '../../crates/consensus/src/executor/formal/claims/inputs.rs', lines 26:0-30:1
     Visibility: public -/
 structure formal.claims.inputs.AcknowledgedPrefixAgreement where
   left : formal.environment.model.History
@@ -66,40 +66,51 @@ structure formal.claims.inputs.AcknowledgedPrefixAgreement where
   height : Std.U64
 
 /-- [tempo_verification_executor::formal::environment::model::Responses]
-    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 99:0-103:1
+    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 101:0-105:1
     Visibility: public -/
 structure formal.environment.model.Responses where
   reads : alloc.vec.Vec formal.environment.model.Observation
   disk_hash : Std.U64
   finalized_payload : Std.U64
 
+/-- [tempo_verification_executor::formal::environment::model::output::AcknowledgedBlock]
+    Source: '../../crates/consensus/src/executor/formal/environment/model/output.rs', lines 9:0-13:1
+    Visibility: public -/
+structure formal.environment.model.output.AcknowledgedBlock where
+  height : Std.U64
+  released_at : Std.U64
+  responses : formal.environment.model.Responses
+
 /-- [tempo_verification_executor::formal::environment::model::delivery::Transcript]
-    Source: '../../crates/consensus/src/executor/formal/environment/model/delivery.rs', lines 7:0-16:1
+    Source: '../../crates/consensus/src/executor/formal/environment/model/delivery.rs', lines 9:0-16:1
     Visibility: public -/
 structure formal.environment.model.delivery.Transcript where
   committee : Std.U32
   floor : Std.U64
   payload : Std.U64
-  delivery : Std.Usize
 
 /-- [tempo_verification_executor::formal::claims::inputs::AuthenticatedAcknowledgementsAgree]
-    Source: '../../crates/consensus/src/executor/formal/claims/inputs.rs', lines 29:0-35:1
+    Source: '../../crates/consensus/src/executor/formal/claims/inputs.rs', lines 33:0-41:1
     Visibility: public -/
 structure formal.claims.inputs.AuthenticatedAcknowledgementsAgree where
-  left : formal.environment.model.Responses
-  right : formal.environment.model.Responses
-  height : Std.U64
+  left : alloc.vec.Vec formal.environment.model.output.AcknowledgedBlock
+  right : alloc.vec.Vec formal.environment.model.output.AcknowledgedBlock
+  execution_floor : Std.U64
+  left_consensus :
+    commonware_verification_simplex.formal.environment.model.history.Observation
+  right_consensus :
+    commonware_verification_simplex.formal.environment.model.history.Observation
   transcript : formal.environment.model.delivery.Transcript
   rows : alloc.vec.Vec
     commonware_verification_simplex.formal.environment.model.history.Round
 
 /-- [tempo_verification_executor::formal::environment::model::{tempo_verification_executor::formal::environment::model::Observation}::releases::{closure}]
-    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 57:12-60:13 -/
+    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 59:12-62:13 -/
 @[reducible]
 def formal.environment.model.Observation.releases.closure := Unit
 
 /-- Trait declaration: [tempo_verification_executor::formal::environment::model::Chain]
-    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 69:0-72:1
+    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 71:0-74:1
     Visibility: public -/
 structure formal.environment.model.Chain (Self : Type _) where
   project : Self → Std.U64 → RustM Std.U64
