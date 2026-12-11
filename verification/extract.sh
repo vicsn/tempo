@@ -2,6 +2,7 @@
 # Extract the verification crate verification/TARGET, which compiles production's files under proof
 # and the formal modules that state the claims, to Lean with Charon and Aeneas. Writes
 # verification/TARGET/lean/LIB/Gen/{Types,Funs}.lean, where LIB is the target's Lean library.
+# Coded parent also writes Gen/Release from the locked Commonware archive.
 #
 # Usage: extract.sh TARGET [OUTPUT_DIR]. An explicit output path must be absolute.
 #
@@ -34,6 +35,9 @@ llbc="$stage/$target.llbc"
 
 "$aeneas" -backend lean -split-files -loops-to-rec -extra-includes CommonwareVerification.Prelude \
   -dest "$stage" -subdir "$lib/Gen" "$llbc"
+if [ "$target" = coded-parent ]; then
+  python3 -B ../commonware-marshal/extract-release.py "$charon" "$aeneas" "$stage" "$lib"
+fi
 if [ -n "$commonware_gen" ]; then
   python3 ../link-commonware.py "$stage/$lib/Gen" "$commonware_gen"
 fi
@@ -42,3 +46,7 @@ mkdir -p "$out"
 for name in Types Funs; do
   cp "$stage/$lib/Gen/$name.lean" "$out/$name.lean"
 done
+if [ "$target" = coded-parent ]; then
+  mkdir -p "$out/Release"
+  cp "$stage/$lib/Gen/Release/"*.lean "$out/Release/"
+fi

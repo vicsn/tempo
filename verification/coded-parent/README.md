@@ -4,7 +4,11 @@
 [proposal and block validation](../commonware-marshal/README.md). The verify-time
 branch identifies a re-proposal by exact equality with the selected parent
 commitment. A fresh proposal must match the active coding config and selected
-context tag. The block validator checks the fetched parent, epoch, height,
+context tag. The routing proof connects its boundary observations to the
+directly extracted release predicates. `released_verify_routing` combines the
+actual packed comparator and verify-time boundary predicate, assuming the two
+typed commitments and config labels correspond to the released values.
+The block validator checks the fetched parent, epoch, height,
 execution-parent digest, embedded context tag and context equality before the
 Tempo parent predicate runs. See the [verification guide](../README.md) for the method.
 

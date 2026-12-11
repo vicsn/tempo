@@ -35,16 +35,18 @@ inputs where applicable.
 
 ## Direct extraction of the release
 
-Charon and Aeneas can translate the locked release's
+`verification/check.sh coded-parent` also compiles the SHA-verified release
+archive using its own lockfile. It checks the fresh extraction of
 `is_valid_reproposal_at_verify`, `is_inferred_reproposal_at_certify`, and
-`types::coding::Commitment::eq` directly. The re-proposal functions still take
-the result of `Epocher::last` through the extracted trait. The comparator checks
-the 100 stored bytes. Relating those bytes to the four typed fields requires
-the constructor and decoder invariants.
+`types::coding::Commitment::eq` against `TempoParentBinding/Gen/Release`.
+The re-proposal proofs quantify over `Epocher::last` and connect its result to
+the corresponding Rust claim inputs. The comparator proof covers all 100
+stored bytes. Its application to the four typed fields assumes the
+representation correspondence for the two commitments.
 
 Direct extraction of `validate_proposal`, `validate_block`, and
 `CommitmentRecord::is_assigned_shard_ready` reaches dependencies using a dynamic
 trait in `commonware_codec::Error` and generic associated types in
 `commonware_parallel::Strategy`. The extractor reports unsupported coroutines
-for `CodedBlock::from_decoded` and `Actor::handle_deliver`. The claims checked
-by this repository continue to use the source-checked projections above.
+for `CodedBlock::from_decoded` and `Actor::handle_deliver`. The Rust claims
+use the source-checked projections to exercise these decisions.

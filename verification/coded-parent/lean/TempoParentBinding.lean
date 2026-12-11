@@ -17,3 +17,9 @@ of tempo_parent_binding.formal.claims
 -/
 #guard_msgs (whitespace := lax) in
 #check_claims tempo_parent_binding.formal.claims
+
+/--
+info: 'tempo_parent_binding.formal.proofs.released_verify_routing' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs (whitespace := lax) in
+#print axioms tempo_parent_binding.formal.proofs.released_verify_routing
