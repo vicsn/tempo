@@ -1,9 +1,7 @@
-//! Executable claims and their modeled environment.
+//! Executable claims.
 
 #[path = "formal/claims.rs"]
 mod claims;
-#[path = "formal/environment.rs"]
-mod environment;
 
 #[cfg(feature = "arbitrary")]
 #[path = "formal/fuzz.rs"]

@@ -350,7 +350,6 @@ where
             OnchainDkgOutcome::read(&mut commonware_codec::Copying(header.extra_data().as_ref()))
                 .wrap_err_with(|| format!("failed to read DKG outcome at boundary {height}"))?;
         let header_digest = Digest(header.hash_slow());
-        let committee_matches = outcome.sharing() == &public && outcome.players() == &participants;
         let boundary = |finalized_height: Height,
                         finalized_digest: Digest,
                         certificate_epoch: Option<Epoch>| Boundary {
@@ -358,8 +357,10 @@ where
             finalized_height: finalized_height.get(),
             outcome_epoch: outcome.epoch,
             certificate_epoch: certificate_epoch.map(|epoch| epoch.get()),
-            digest_matches: header_digest == finalized_digest,
-            committee_matches,
+            header_identity: header_digest,
+            finalized_identity: finalized_digest,
+            outcome_committee: (outcome.sharing(), outcome.players()),
+            transition_committee: (&public, &participants),
         };
 
         macro_rules! start_epoch {

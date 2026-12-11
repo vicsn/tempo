@@ -22,10 +22,13 @@ set_option maxRecDepth 2048
 
 namespace tempo_verification_epoch_boundary
 
-/-- [tempo_verification_epoch_boundary::boundary::{tempo_verification_epoch_boundary::boundary::Boundary}::bind_floor]:
-    Source: '../../crates/consensus/src/epoch/manager/boundary/../boundary.rs', lines 21:4-41:5 -/
+/-- [tempo_verification_epoch_boundary::boundary::{tempo_verification_epoch_boundary::boundary::Boundary<D, P, M>}::bind_floor]:
+    Source: '../../crates/consensus/src/epoch/manager/boundary/../boundary.rs', lines 26:4-47:5 -/
 def boundary.Boundary.bind_floor
-  {T : Type _} (self : boundary.Boundary) (height : Std.U64)
+  {D : Type _} {P : Type _} {M : Type _} {T : Type _} (corecmpPartialEqInst :
+  core.cmp.PartialEq D D) (corecmpPartialEqInst1 : core.cmp.PartialEq P P)
+  (corecmpPartialEqInst2 : core.cmp.PartialEq M M)
+  (self : boundary.Boundary D P M) (height : Std.U64)
   (outgoing_epoch : Option Std.U64) (incoming_epoch : Std.U64) (floor : T) :
   RustM (Option T)
   := do
@@ -36,16 +39,27 @@ def boundary.Boundary.bind_floor
       then
         if self.outcome_epoch = incoming_epoch
         then
-          if self.digest_matches
+          do
+          let b ←
+            corecmpPartialEqInst.eq self.header_identity
+              self.finalized_identity
+          if b
           then
-            if self.committee_matches
+            let (t, t1) := self.outcome_committee
+            let (t2, t3) := self.transition_committee
+            let b1 ← corecmpPartialEqInst1.eq t t2
+            if b1
             then
-              match self.certificate_epoch with
-              | none => ok true
-              | some epoch =>
-                match outgoing_epoch with
-                | none => ok false
-                | some expected => ok (epoch = expected)
+              let b2 ← corecmpPartialEqInst2.eq t1 t3
+              if b2
+              then
+                match self.certificate_epoch with
+                | none => ok true
+                | some epoch =>
+                  match outgoing_epoch with
+                  | none => ok false
+                  | some expected => ok (epoch = expected)
+              else ok false
             else ok false
           else ok false
         else ok false
@@ -55,22 +69,8 @@ def boundary.Boundary.bind_floor
   then ok (some floor)
   else ok none
 
-/-- [tempo_verification_epoch_boundary::formal::environment::model::{tempo_verification_epoch_boundary::formal::environment::model::Evidence}::observe]:
-    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/environment/model.rs', lines 21:4-30:5 -/
-def formal.environment.model.Evidence.observe
-  (self : formal.environment.model.Evidence) : RustM boundary.Boundary := do
-  ok
-    {
-      header_height := self.header_height,
-      finalized_height := self.finalized_height,
-      outcome_epoch := self.outcome_epoch,
-      certificate_epoch := self.certificate_epoch,
-      digest_matches := (self.header_identity = self.finalized_identity),
-      committee_matches := (self.outcome_committee = self.transition_committee)
-    }
-
 /-- [tempo_verification_epoch_boundary::formal::claims::boundary_admission]:
-    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/claims.rs', lines 12:0-40:1 -/
+    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/claims.rs', lines 12:0-38:1 -/
 def formal.claims.boundary_admission
   (input : formal.claims.inputs.BoundaryAdmission) : RustM Bool := do
   let expected ←
@@ -80,7 +80,7 @@ def formal.claims.boundary_admission
       match input.outgoing_epoch with
       | none => ok false
       | some expected1 => ok (actual = expected1)
-  let expected1 ←
+  let (p, p1, expected1) ←
     if input.evidence.header_height = input.height
     then
       if input.evidence.finalized_height = input.height
@@ -89,18 +89,35 @@ def formal.claims.boundary_admission
         then
           if input.evidence.outcome_epoch = input.incoming_epoch
           then
-            if input.evidence.outcome_committee =
-              input.evidence.transition_committee
-            then ok expected
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  let b ← formal.environment.model.Evidence.observe input.evidence
+            do
+            let (i, i1) := input.evidence.outcome_committee
+            let (i2, i3) := input.evidence.transition_committee
+            let b ←
+              if i = i2
+              then if i1 = i3
+                   then ok expected
+                   else ok false
+              else ok false
+            ok (input.evidence.outcome_committee,
+              input.evidence.transition_committee, b)
+          else
+            ok (input.evidence.outcome_committee,
+              input.evidence.transition_committee, false)
+        else
+          ok (input.evidence.outcome_committee,
+            input.evidence.transition_committee, false)
+      else
+        ok (input.evidence.outcome_committee,
+          input.evidence.transition_committee, false)
+    else
+      ok (input.evidence.outcome_committee,
+        input.evidence.transition_committee, false)
   let o ←
-    boundary.Boundary.bind_floor b input.height input.outgoing_epoch
-      input.incoming_epoch input.floor_and_timestamp
+    boundary.Boundary.bind_floor core.cmp.PartialEqU64 core.cmp.PartialEqU64
+      core.cmp.PartialEqU64
+      { input.evidence with outcome_committee := p, transition_committee := p1
+      } input.height input.outgoing_epoch input.incoming_epoch
+      input.floor_and_timestamp
   match o with
   | none => ok (¬ expected1)
   | some accepted =>
@@ -112,30 +129,5 @@ def formal.claims.boundary_admission
       then ok (i1 = i3)
       else ok false
     else ok false
-
-/-- [tempo_verification_epoch_boundary::formal::environment::model::{impl core::clone::Clone for tempo_verification_epoch_boundary::formal::environment::model::Evidence}::clone]:
-    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/environment/model.rs', lines 8:9-8:14
-    Visibility: public -/
-def formal.environment.model.Evidence.Insts.CoreCloneClone.clone
-  (self : formal.environment.model.Evidence) :
-  RustM formal.environment.model.Evidence
-  := do
-  ok self
-
-/-- Trait implementation: [tempo_verification_epoch_boundary::formal::environment::model::{impl core::clone::Clone for tempo_verification_epoch_boundary::formal::environment::model::Evidence}]
-    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/environment/model.rs', lines 8:9-8:14 -/
-@[reducible]
-def formal.environment.model.Evidence.Insts.CoreCloneClone : core.clone.Clone
-  formal.environment.model.Evidence := {
-  clone := formal.environment.model.Evidence.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [tempo_verification_epoch_boundary::formal::environment::model::{impl core::marker::Copy for tempo_verification_epoch_boundary::formal::environment::model::Evidence}]
-    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/environment/model.rs', lines 8:16-8:20 -/
-@[reducible]
-def formal.environment.model.Evidence.Insts.CoreMarkerCopy : core.marker.Copy
-  formal.environment.model.Evidence := {
-  cloneInst := formal.environment.model.Evidence.Insts.CoreCloneClone
-}
 
 end tempo_verification_epoch_boundary

@@ -22,33 +22,22 @@ set_option maxRecDepth 2048
 namespace tempo_verification_epoch_boundary
 
 /-- [tempo_verification_epoch_boundary::boundary::Boundary]
-    Source: '../../crates/consensus/src/epoch/manager/boundary/../boundary.rs', lines 4:0-17:1 -/
-structure boundary.Boundary where
+    Source: '../../crates/consensus/src/epoch/manager/boundary/../boundary.rs', lines 5:0-22:1 -/
+structure boundary.Boundary (D : Type _) (P : Type _) (M : Type _) where
   header_height : Std.U64
   finalized_height : Std.U64
   outcome_epoch : Std.U64
   certificate_epoch : Option Std.U64
-  digest_matches : Bool
-  committee_matches : Bool
-
-/-- [tempo_verification_epoch_boundary::formal::environment::model::Evidence]
-    Source: '../../crates/consensus/src/epoch/manager/boundary/formal/environment/model.rs', lines 9:0-18:1
-    Visibility: public -/
-structure formal.environment.model.Evidence where
-  header_height : Std.U64
-  finalized_height : Std.U64
-  header_identity : Std.U64
-  finalized_identity : Std.U64
-  outcome_epoch : Std.U64
-  certificate_epoch : Option Std.U64
-  outcome_committee : Std.U64
-  transition_committee : Std.U64
+  header_identity : D
+  finalized_identity : D
+  outcome_committee : (P × M)
+  transition_committee : (P × M)
 
 /-- [tempo_verification_epoch_boundary::formal::claims::inputs::BoundaryAdmission]
     Source: '../../crates/consensus/src/epoch/manager/boundary/formal/claims/inputs.rs', lines 6:0-12:1
     Visibility: public -/
 structure formal.claims.inputs.BoundaryAdmission where
-  evidence : formal.environment.model.Evidence
+  evidence : boundary.Boundary Std.U64 Std.U64 Std.U64
   height : Std.U64
   outgoing_epoch : Option Std.U64
   incoming_epoch : Std.U64
