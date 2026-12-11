@@ -5,6 +5,7 @@ use super::super::environment::model;
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct FreshNotarizationHasAssignedShardEvidence {
     pub(crate) counts: model::Counts,
+    pub(crate) signers: usize,
 }
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]

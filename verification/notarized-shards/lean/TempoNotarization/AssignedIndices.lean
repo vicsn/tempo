@@ -18,10 +18,13 @@ namespace tempo_verification_notarization.formal.proofs
 
 open claims
 
+attribute [local simp] environment.commonware.decisions.max_faults
+  environment.commonware.decisions.quorum environment.commonware.decisions.minimum_shards
+
 theorem fresh_notarization_has_assigned_shard_evidence_true :
     claim% fresh_notarization_has_assigned_shard_evidence := by
-  rintro ⟨counts⟩
-  rcases counts with ⟨n, signers, byzantine, checks, leader⟩
+  rintro ⟨counts, signers⟩
+  rcases counts with ⟨n, byzantine, checks, leader⟩
   by_cases hlo : 4 ≤ n.val
   · by_cases hhi : n.val ≤ 49153
     · by_cases hv : signers.val ≤ n.val
@@ -130,13 +133,13 @@ private theorem collect_total (ms : Slice environment.model.Member) (p : Usize) 
     have lt : i.val < ms.length := guard
     cases e <;> simp [hm, he, ej, lift]
     all_goals apply collect_total
-  next => simp [lift]
+  next => simp
 termination_by ms.length - i.val
 decreasing_by all_goals simp only [Slice.length] at *; scalar_tac
 
 theorem counted_quorum_has_shards_true : claim% counted_quorum_has_shards := by
   rintro ⟨c⟩
-  obtain ⟨n, _, b, checks, encoded⟩ := c
+  obtain ⟨n, b, checks, encoded⟩ := c
   by_cases low : 4 ≤ n.val <;> by_cases high : n.val ≤ 49153 <;>
     simp [counted_quorum_has_shards, notarization.supports_committee, low, high]
   obtain ⟨n1, en, nv, _⟩ := result_of (Usize.sub_spec (x := n) (y := 1#usize) (by scalar_tac))
@@ -152,7 +155,7 @@ theorem counted_quorum_has_shards_true : claim% counted_quorum_has_shards := by
   obtain ⟨peers, ep, pv, _⟩ := result_of (Usize.sub_spec (x := hon) (y := localCount) (by scalar_tac))
   obtain ⟨needed, et, tv, _⟩ := result_of (Usize.sub_spec (x := k) (y := localCount) (by scalar_tac))
   by_cases few : checks.val < peers.val
-  · simp [en, ef, over, loc, eq, eh, ep, few]
+  · simp [en, ef, loc, eq, eh, ep, few]
   have neededMet : needed.val ≤ checks.val := by scalar_tac
   have fMet : f.val ≤ checks.val := by scalar_tac
   simp [en, ef, over, loc, eq, eh, ep, ek, et, neededMet, fMet]
@@ -214,7 +217,7 @@ private theorem checked_bound (ms : Slice Member) (p : Usize) (c : U64)
       change out.peer_shard_checks.val ≤ seen.val + rest.card at step
       exact step.trans (Nat.add_le_add_left mono _)
   next =>
-    simp [lift] at run
+    simp at run
     cases run
     simp
 termination_by ms.length - i.val
@@ -241,7 +244,7 @@ private theorem encoded_origin (ms : Slice Member) (p : Usize) (c : U64)
         split_ifs at he
     all_goals exact encoded_origin ms p c n _ _ encoded j out run retained
   next =>
-    simp [lift] at run
+    simp at run
     cases run
     exact Or.inl retained
 termination_by ms.length - i.val

@@ -4,8 +4,8 @@
 mod decisions;
 
 pub(crate) use decisions::{
-    fresh_verification, is_assigned_shard, is_assigned_shard_ready, mark_dispersed,
-    verify_assigned_shard,
+    fresh_verification, is_assigned_shard, is_assigned_shard_ready, mark_dispersed, max_faults,
+    minimum_shards, quorum, verify_assigned_shard,
 };
 
 struct CommonState {

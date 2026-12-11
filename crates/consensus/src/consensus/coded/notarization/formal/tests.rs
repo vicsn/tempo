@@ -19,21 +19,20 @@ fn coded_committee_boundaries() {
 fn honest_peer_checks_exclude_the_locally_encoded_proposer() {
     let mut counts = Counts {
         participants: 4,
-        signers: 3,
         byzantine_signers: 1,
         peer_shard_checks: 1,
         proposer_encoded: true,
     };
-    assert!(admissible(&counts));
+    assert!(admissible(&counts, 3));
     assert!(fresh_notarization_has_assigned_shard_evidence(
-        &FreshNotarizationHasAssignedShardEvidence { counts }
+        &FreshNotarizationHasAssignedShardEvidence { counts, signers: 3 }
     ));
     counts.proposer_encoded = false;
-    assert!(!admissible(&counts));
+    assert!(!admissible(&counts, 3));
     counts.peer_shard_checks += 1;
-    assert!(admissible(&counts));
+    assert!(admissible(&counts, 3));
     assert!(fresh_notarization_has_assigned_shard_evidence(
-        &FreshNotarizationHasAssignedShardEvidence { counts }
+        &FreshNotarizationHasAssignedShardEvidence { counts, signers: 3 }
     ));
 }
 
@@ -41,12 +40,11 @@ fn honest_peer_checks_exclude_the_locally_encoded_proposer() {
 fn partial_votes_are_not_a_notarization() {
     let counts = Counts {
         participants: 4,
-        signers: 2,
         byzantine_signers: 1,
         peer_shard_checks: 1,
         proposer_encoded: false,
     };
-    assert!(!admissible(&counts));
+    assert!(!admissible(&counts, 2));
 }
 
 #[test]
@@ -104,7 +102,7 @@ fn counts_distinct_authenticated_slots_for_the_same_commitment() {
             commitment: 3
         }));
     }
-    assert!(admissible(&counts));
+    assert!(admissible(&counts, 3));
     assert_eq!(counts.peer_shard_checks, 1);
     assert!(counts.proposer_encoded);
     assert!(collect(&members((3, 2, true)), 1, 3).is_none());

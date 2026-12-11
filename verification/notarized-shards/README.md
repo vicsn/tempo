@@ -3,7 +3,8 @@
 The [committee-size gate](../../crates/consensus/src/consensus/coded/notarization.rs) is shared by epoch startup and transport sizing. The claims run this gate with independently attributed fresh votes. They use
 [source projections](../commonware-marshal/README.md) of the locked Commonware
 release's shard classifier, assigned-check promotion, local dispersal record and
-fresh signer verdict. See the [verification guide](../README.md) for the method.
+fresh signer verdict, and the release's fault and decoding thresholds. See the
+[verification guide](../README.md) for the method.
 
 ## What an auditor reads
 

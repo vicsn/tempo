@@ -18,28 +18,30 @@ import textwrap
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "commonware-consensus-2026.11.0"
 RELEASE = "14831a17fec0a5925d4c607c34aeb8d9963e17ae151abb858bd12b29cf745c5a"
+UTILS_RELEASE = "4b180204ea5e160c02ddea982d470881c686d12f849c6dcc27e151031fc98f17"
 CONSENSUS = ROOT / "crates/consensus/src/consensus"
 
 
-def locked_archive():
+def locked_archive(crate="commonware-consensus", checksum=RELEASE):
+    package_name = f"{crate}-2026.11.0"
     lock = (ROOT / "Cargo.lock").read_text()
     package = [
         entry for entry in lock.split("[[package]]")
-        if re.search(r'^name = "commonware-consensus"$', entry, re.M)
+        if re.search(rf'^name = "{crate}"$', entry, re.M)
     ]
     assert len(package) == 1
     for field in ['version = "2026.11.0"',
                   'source = "registry+https://github.com/rust-lang/crates.io-index"',
-                  f'checksum = "{RELEASE}"']:
+                  f'checksum = "{checksum}"']:
         assert field in package[0].splitlines(), f"Unexpected Commonware lock: {field}"
     cargo = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
-    for path in sorted(cargo.glob(f"registry/cache/*/{PACKAGE}.crate")):
+    for path in sorted(cargo.glob(f"registry/cache/*/{package_name}.crate")):
         data = path.read_bytes()
-        if hashlib.sha256(data).hexdigest() == RELEASE:
+        if hashlib.sha256(data).hexdigest() == checksum:
             # Cargo build-script dependencies, including the archive itself.
             print(f"cargo:rerun-if-changed={path}")
             return tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
-    raise SystemExit(f"Missing verified {PACKAGE}.crate. Run cargo fetch --locked at the Tempo root.")
+    raise SystemExit(f"Missing verified {package_name}.crate. Run cargo fetch --locked at the Tempo root.")
 
 
 def source(archive, path):
@@ -225,6 +227,37 @@ def recovery(archive):
     )
 
 
+def shard_thresholds(archive):
+    with locked_archive("commonware-utils", UTILS_RELEASE) as utils:
+        with utils.extractfile("commonware-utils-2026.11.0/src/faults.rs") as file:
+            faults = file.read().decode()
+    # The caller has already checked Tempo's supported committee range. The
+    # conversions and nonzero checks in these release bodies succeed in that range.
+    n3f1 = section(faults, "impl Faults for N3f1 {", "/// Fault model requiring")
+
+    def bounded_arithmetic(code):
+        guard = 'assert!(n > 0, "n must not be zero");'
+        assert code.count(guard) == 1, "Missing released nonzero guard"
+        return code.split(guard, 1)[1].strip()
+
+    maximum = bounded_arithmetic(body(n3f1, "max_faults"))
+    quorum = bounded_arithmetic(body(faults, "quorum"))
+    quorum = replace(quorum, "Self::max_faults(n)", "max_faults(n)")
+    config = body(source(archive, "marshal/coding/types.rs"), "coding_config_for_participants")
+    # Keep the exact minimum expression inside the release's NonZeroU16 constructor.
+    minimum = re.search(r"^let minimum_shards = NZU16!\(([^\n]+)\);$", config, re.M)
+    assert minimum, "Missing released minimum-shards expression"
+    assert "let max_faults = N3f1::max_faults(n_participants);" in config
+    return (
+        function("pub(crate) fn max_faults(n: usize) -> usize", maximum)
+        + "\n"
+        + function("pub(crate) fn quorum(n: usize) -> usize", quorum)
+        + "\n"
+        + function("pub(crate) fn minimum_shards(max_faults: usize) -> usize",
+                   minimum.group(1))
+    )
+
+
 def shards(archive):
     engine = source(archive, "marshal/coding/shards/engine.rs")
     network = body(engine, "on_network_shard")
@@ -267,7 +300,9 @@ def shards(archive):
     forward = replace(forward, "map(value)", callback)
     forward += "\n    Some(value)\n} else {\n    None\n}"
     return (
-        function("pub(crate) fn is_assigned_shard(assigned_index: Option<usize>, index: usize) -> bool", assigned + "\nis_assigned_shard")
+        shard_thresholds(archive)
+        + "\n"
+        + function("pub(crate) fn is_assigned_shard(assigned_index: Option<usize>, index: usize) -> bool", assigned + "\nis_assigned_shard")
         + "\n"
         + function("pub(crate) fn verify_assigned_shard(checked: Result<(), ()>) -> bool",
                    call.strip() + "\nlet mut common = CommonState {\n    assigned_shard_verified: false,\n};\n"

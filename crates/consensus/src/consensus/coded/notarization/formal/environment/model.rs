@@ -1,7 +1,7 @@
 use super::super::super::supports_committee;
 use super::commonware::{
-    fresh_verification, is_assigned_shard, is_assigned_shard_ready, mark_dispersed,
-    verify_assigned_shard,
+    fresh_verification, is_assigned_shard, is_assigned_shard_ready, mark_dispersed, max_faults,
+    quorum, verify_assigned_shard,
 };
 
 /// Inputs to the fresh-notarization count. Signers and their assigned committee
@@ -10,25 +10,24 @@ use super::commonware::{
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub(crate) struct Counts {
     pub(crate) participants: usize,
-    pub(crate) signers: usize,
     pub(crate) byzantine_signers: usize,
     pub(crate) peer_shard_checks: usize,
     pub(crate) proposer_encoded: bool,
 }
 
-pub(crate) fn admissible(counts: &Counts) -> bool {
+pub(crate) fn admissible(counts: &Counts, signers: usize) -> bool {
     let n = counts.participants;
-    if !supports_committee(n) || counts.signers > n {
+    if !supports_committee(n) || signers > n {
         return false;
     }
-    let max_faults = (n - 1) / 3;
-    if counts.signers < n - max_faults || counts.byzantine_signers > max_faults {
+    let max_faults = max_faults(n);
+    if signers < quorum(n) || counts.byzantine_signers > max_faults {
         return false;
     }
     let local = if counts.proposer_encoded { 1 } else { 0 };
     // The proposer may supply its own locally encoded shard. Every other honest
     // signer must have checked its own shard. These two sets of indices are disjoint.
-    let honest = counts.signers - counts.byzantine_signers;
+    let honest = signers - counts.byzantine_signers;
     counts.peer_shard_checks <= n - local && counts.peer_shard_checks + local >= honest
 }
 
@@ -113,7 +112,6 @@ pub(crate) fn collect(members: &[Member], proposer: usize, commitment: u64) -> O
     }
     let mut counts = Counts {
         participants: members.len(),
-        signers: 0,
         byzantine_signers: 0,
         peer_shard_checks: 0,
         proposer_encoded: false,
@@ -134,9 +132,5 @@ pub(crate) fn collect(members: &[Member], proposer: usize, commitment: u64) -> O
         }
         i += 1;
     }
-    counts.signers = counts
-        .byzantine_signers
-        .saturating_add(counts.peer_shard_checks)
-        .saturating_add(usize::from(counts.proposer_encoded));
     Some(counts)
 }

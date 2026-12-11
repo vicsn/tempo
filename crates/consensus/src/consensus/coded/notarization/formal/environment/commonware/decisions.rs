@@ -2,6 +2,18 @@
 
 use super::*;
 
+pub(crate) fn max_faults(n: usize) -> usize {
+    (n - 1) / 3
+}
+
+pub(crate) fn quorum(n: usize) -> usize {
+    n - max_faults(n)
+}
+
+pub(crate) fn minimum_shards(max_faults: usize) -> usize {
+    max_faults + 1
+}
+
 pub(crate) fn is_assigned_shard(assigned_index: Option<usize>, index: usize) -> bool {
     let is_assigned_shard = matches!(assigned_index, Some(assigned) if assigned == index);
     is_assigned_shard

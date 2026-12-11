@@ -5,7 +5,10 @@ projections from the crates.io `commonware-consensus` 2026.11.0 archive selected
 by Tempo's `Cargo.lock`. Before compiling a target, its build script checks the
 archive's SHA-256 and compares the target's checked-in `decisions.rs` to a fresh
 projection. Charon extracts MIR from these same compiled Rust files. The checked-in
-files keep extracted source paths stable.
+files keep extracted source paths stable. The notarized-shards target also checks the
+locked `commonware-utils` archive for `N3f1::max_faults` and `Faults::quorum`. The
+projection evaluates their arithmetic and the `coding_config_for_participants`
+minimum under Tempo's production-supported committee range.
 
 Run `cargo fetch --locked` from the Tempo root if the archive is missing from the
 Cargo cache. To regenerate a projection, run `python3 verification/commonware-marshal/project.py`
