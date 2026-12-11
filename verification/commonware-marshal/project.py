@@ -200,7 +200,7 @@ def recovery(archive):
          "// Reuse the expected root for a trusted commitment."),
         ("let (root, shards) = match expected", "let root = match expected"),
         ("(commitment.root(), None)", "commitment.root"),
-        (encode, "identity.root(inner.wire),"),
+        (encode, "identity.root(config, inner.wire),"),
         ("let computed = Self::commit(&inner, root, config);", "let computed = Commitment {\n    block: digest,\n    root,\n    context: inner.context,\n    config,\n};"),
         ('commonware_codec::Error::Invalid(\n        "CodedBlock",\n        "commitment mismatch",\n    )', "DecodeError::Commitment"),
     ]:
