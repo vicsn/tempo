@@ -22,26 +22,24 @@ set_option maxRecDepth 2048
 
 namespace tempo_parent_binding
 
-/-- [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Commitment> for tempo_parent_binding::formal::environment::model::Commitment}::eq]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 48:4-53:5
-    Visibility: public -/
-def formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
-  (self : formal.environment.model.Commitment)
-  (other : formal.environment.model.Commitment) :
+/-- [tempo_parent_binding::formal::claims::terms::same_commitment]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims/terms.rs', lines 3:0-5:1 -/
+def formal.claims.terms.same_commitment
+  (a : formal.environment.model.Commitment)
+  (b : formal.environment.model.Commitment) :
   RustM Bool
   := do
-  if self.block = other.block
+  if a.block = b.block
   then
-    if self.root = other.root
-    then
-      if self.context = other.context
-      then ok (self.config = other.config)
-      else ok false
+    if a.root = b.root
+    then if a.context = b.context
+         then ok (a.config = b.config)
+         else ok false
     else ok false
   else ok false
 
 /-- [tempo_parent_binding::formal::claims::terms::binds_or_collides]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims/terms.rs', lines 4:0-17:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims/terms.rs', lines 8:0-21:1 -/
 def formal.claims.terms.binds_or_collides
   (candidate : formal.environment.model.Reconstruction)
   (selected : formal.environment.model.Context) (embedded_tag : Std.U64)
@@ -52,15 +50,11 @@ def formal.claims.terms.binds_or_collides
   let (i1, c1) := selected.parent
   let same_parent ←
     if i = i1
-    then
-      formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq c
-        c1
+    then formal.claims.terms.same_commitment c c1
     else ok false
   if same_parent
   then
-    let b ←
-      formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
-        candidate.fetched_parent c1
+    let b ← formal.claims.terms.same_commitment candidate.fetched_parent c1
     if b
     then
       if candidate.execution_parent = c1.block
@@ -117,6 +111,24 @@ def parent_binding.parent_matches
     else ok false
   else ok false
 
+/-- [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Commitment> for tempo_parent_binding::formal::environment::model::Commitment}::eq]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 48:4-53:5
+    Visibility: public -/
+def formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
+  (self : formal.environment.model.Commitment)
+  (other : formal.environment.model.Commitment) :
+  RustM Bool
+  := do
+  if self.block = other.block
+  then
+    if self.root = other.root
+    then
+      if self.context = other.context
+      then ok (self.config = other.config)
+      else ok false
+    else ok false
+  else ok false
+
 /-- Trait implementation: [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Commitment> for tempo_parent_binding::formal::environment::model::Commitment}]
     Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 47:0-54:1 -/
 @[reducible]
@@ -127,7 +139,7 @@ def formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment :
 }
 
 /-- [tempo_parent_binding::formal::claims::accepted_parent_is_selected]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 34:0-47:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 34:0-44:1 -/
 def formal.claims.accepted_parent_is_selected
   (input : formal.claims.inputs.AcceptedParentIsSelected) : RustM Bool := do
   let (i, c) := input.embedded
@@ -141,23 +153,15 @@ def formal.claims.accepted_parent_is_selected
     let (i1, c1) := input.selected
     if i = i1
     then
-      if c.block = c1.block
-      then
-        if c.root = c1.root
-        then
-          if c.context = c1.context
-          then
-            if c.config = c1.config
-            then ok (input.execution_parent = c1.block)
-            else ok false
-          else ok false
-        else ok false
+      let b1 ← formal.claims.terms.same_commitment c c1
+      if b1
+      then ok (input.execution_parent = c1.block)
       else ok false
     else ok false
   else ok true
 
 /-- [tempo_parent_binding::formal::claims::quorums_include_honest_votes]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 53:0-67:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 50:0-64:1 -/
 def formal.claims.quorums_include_honest_votes
   (input : formal.claims.inputs.QuorumsIncludeHonestVotes) : RustM Bool := do
   if input.quorum.notarize <= input.quorum.fault_bound
@@ -361,7 +365,7 @@ def formal.environment.commonware.decisions.verify_proposal
   | core.result.Result.Err err => ok (core.result.Result.Err err)
 
 /-- [tempo_parent_binding::formal::claims::fresh_finality_binds_parent]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 76:0-112:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 73:0-109:1 -/
 def formal.claims.fresh_finality_binds_parent
   {THash : Type _} (environmentmodelContextHashInst :
   formal.environment.model.ContextHash THash) (hash : THash)
@@ -440,7 +444,7 @@ def formal.environment.commonware.decisions.is_valid_reproposal_at_verify
     last
 
 /-- [tempo_parent_binding::formal::claims::reproposal_routing]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 119:0-146:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 116:0-143:1 -/
 def formal.claims.reproposal_routing
   (input : formal.claims.inputs.ReproposalRouting) : RustM Bool := do
   let r ←
@@ -462,9 +466,7 @@ def formal.claims.reproposal_routing
     formal.environment.commonware.decisions.is_inferred_reproposal_at_certify
       input.block_height input.last_in_embedded_epoch input.embedded_epoch
       input.embedded_view input.certify_epoch input.certify_view
-  let b1 ←
-    formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
-      input.payload input.parent
+  let b1 ← formal.claims.terms.same_commitment input.payload input.parent
   let b2 ←
     if b1
     then

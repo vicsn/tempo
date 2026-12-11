@@ -29,6 +29,13 @@ private theorem commitmentEq (a b : environment.model.Commitment) :
   simp [environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq, environment.model.Commitment.mk.injEq]
   split_ifs <;> simp_all
 
+private theorem same_commitment_spec (a b : environment.model.Commitment) :
+    claims.terms.same_commitment a b = ok (decide (a = b)) := by
+  cases a
+  cases b
+  simp [claims.terms.same_commitment, environment.model.Commitment.mk.injEq]
+  split_ifs <;> simp_all
+
 theorem decoded_parent_digest_matches_true : claim% decoded_parent_digest_matches := by
   rintro ⟨execution, committed⟩
   simp [decoded_parent_digest_matches, parent_binding.execution_parent_matches, liftFun2]
@@ -37,7 +44,7 @@ theorem accepted_parent_is_selected_true : claim% accepted_parent_is_selected :=
   rintro ⟨⟨ev, ec⟩, ⟨sv, sc⟩, execution⟩
   simp [accepted_parent_is_selected, parent_binding.parent_matches,
     parent_binding.execution_parent_matches,
-    environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq, liftFun2]
+    commitmentEq, same_commitment_spec, liftFun2]
   split_ifs <;> simp_all
 
 open environment.model environment.commonware
@@ -111,7 +118,8 @@ theorem fresh_finality_binds_parent_true : claim% fresh_finality_binds_parent :=
     · by_cases hTag : advertised.context.val = selectedTag.val
       · by_cases hView : embeddedView.val = view.val <;> by_cases hp : embeddedParent = parent <;>
           cases fallback <;>
-          simp_all [verify_proposal_spec, app, claims.terms.binds_or_collides, commitmentEq, UScalar.eq_equiv]
+          simp_all [verify_proposal_spec, app, claims.terms.binds_or_collides, same_commitment_spec,
+            UScalar.eq_equiv]
       · simp [hn, hf, hSelected, hEmbedded, verify_proposal_spec, UScalar.eq_equiv, hConfig, hParent, hTag]
   · simp [hn, hf, hSelected, hEmbedded, verify_proposal_spec, hConfig]
 
@@ -136,7 +144,7 @@ theorem reproposal_routing_true : claim% reproposal_routing := by
     by_cases hParent : payload = parent <;>
     by_cases hTag : payload.context.val = tag.val <;>
     cases verifyLast <;> cases embeddedLast <;>
-    simp_all [reproposal_routing, verify_proposal_spec, commitmentEq, UScalar.eq_equiv,
+    simp_all [reproposal_routing, verify_proposal_spec, same_commitment_spec, UScalar.eq_equiv,
       decisions.is_valid_reproposal_at_verify, decisions.is_at_epoch_boundary,
       inferred_reproposal_spec] <;>
     (repeat' (split_ifs <;> simp_all))

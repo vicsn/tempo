@@ -39,10 +39,7 @@ pub(crate) fn accepted_parent_is_selected(input: &inputs::AcceptedParentIsSelect
     } = *input;
     !parent_matches(embedded, selected, &execution_parent, &embedded.1.block)
         || (embedded.0 == selected.0
-            && embedded.1.block == selected.1.block
-            && embedded.1.root == selected.1.root
-            && embedded.1.context == selected.1.context
-            && embedded.1.config == selected.1.config
+            && terms::same_commitment(&embedded.1, &selected.1)
             && execution_parent == selected.1.block)
 }
 
@@ -72,7 +69,7 @@ pub(crate) fn quorums_include_honest_votes(input: &inputs::QuorumsIncludeHonestV
 /// accepts, the fetched and embedded parents bind the selected parent and execution digest, or
 /// the distinct parents have the same context tag. This also covers certification without a
 /// local gate.
-/// Depends 91% on trusted code (statement 28%, assumptions 11%, plumbing 52%) of 183 lines.
+/// Depends 92% on trusted code (statement 29%, assumptions 11%, plumbing 52%) of 186 lines.
 pub(crate) fn fresh_finality_binds_parent<THash: model::ContextHash>(
     hash: &THash,
     input: &inputs::FreshFinalityBindsParent,
@@ -115,7 +112,7 @@ pub(crate) fn fresh_finality_binds_parent<THash: model::ContextHash>(
 /// Verify-time eligibility also requires reusing the exact parent commitment
 /// and the active config. Embedded-context certification infers the route
 /// from a strictly later view in the same epoch.
-/// Depends 100% on trusted code (statement 30%, assumptions 13%, plumbing 57%) of 93 lines.
+/// Depends 100% on trusted code (statement 32%, assumptions 13%, plumbing 55%) of 96 lines.
 pub(crate) fn reproposal_routing(input: &inputs::ReproposalRouting) -> bool {
     let eligible =
         matches!(
@@ -136,7 +133,7 @@ pub(crate) fn reproposal_routing(input: &inputs::ReproposalRouting) -> bool {
         input.certify_view,
     );
     eligible
-        == (input.payload.eq(&input.parent)
+        == (terms::same_commitment(&input.payload, &input.parent)
             && input.payload.config == input.active_config
             && matches!(input.last_in_verify_epoch, Some(height) if height == input.block_height))
         && inferred
