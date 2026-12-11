@@ -1,5 +1,7 @@
 //! Exercises the production acknowledgement decisions and delivery composition.
 
+use std::collections::BTreeMap;
+
 use super::{
     claims::{
         self,
@@ -8,8 +10,9 @@ use super::{
             AuthenticatedAcknowledgementsAgree, RedeliveryRequiresCanonicalHash,
         },
     },
-    environment::model::{self, Observation, admission, delivery as transport},
+    environment::model::{self, Observation, delivery as transport},
 };
+use crate::acknowledgement::admits_redelivery;
 use commonware_verification_simplex::formal::environment::model::history::{
     Attempt, Build, Header, Round, Shares, Voter,
 };
@@ -95,6 +98,7 @@ fn selected_delivery_is_common_to_differently_sealed_histories() {
             persisted_height: 1,
             persisted_digest: 7,
             pending_digest: Some(7),
+            query_pending: true,
         },
         disk_hash: 7,
         finalized_payload: 7,
@@ -107,6 +111,7 @@ fn selected_delivery_is_common_to_differently_sealed_histories() {
             persisted_height: 2,
             persisted_digest: 8,
             pending_digest: Some(8),
+            query_pending: true,
         },
         disk_hash: 7,
         finalized_payload: 7,
@@ -178,15 +183,16 @@ fn selected_delivery_is_common_to_differently_sealed_histories() {
 
 #[test]
 fn redelivery_requires_a_canonical_match() {
-    assert!(!admission(2, 3, false));
-    assert!(!admission(3, 3, false));
-    assert!(admission(3, 3, true));
-    assert!(admission(4, 3, false));
+    assert!(!admits_redelivery(2, 3, 11, None));
+    assert!(!admits_redelivery(3, 3, 11, Some(12)));
+    assert!(admits_redelivery(3, 3, 11, Some(11)));
+    assert!(admits_redelivery(4, 3, 11, None));
     assert!(claims::redelivery_requires_canonical_hash(
         &RedeliveryRequiresCanonicalHash {
             delivered: 3,
             tracked_finalized: 3,
-            canonical_matches: true,
+            delivered_digest: 11,
+            canonical: Some(11),
         }
     ));
 }
@@ -200,6 +206,7 @@ fn rejects_uncovered_persistence_and_releases_a_matching_prefix() {
         persisted_height: 5,
         persisted_digest: 42,
         pending_digest: Some(42),
+        query_pending: true,
     };
     assert!(!observation.releases(2));
     observation.persisted_height = 3;
@@ -212,6 +219,9 @@ fn rejects_uncovered_persistence_and_releases_a_matching_prefix() {
     observation.persisted_height = 1;
     assert!(!observation.releases(2));
     observation.persisted_height = 3;
+    observation.query_pending = false;
+    assert!(!observation.releases(2));
+    observation.query_pending = true;
     for height in 0..=6 {
         let input = AcknowledgementIsCovered {
             observation: Observation { ..observation },
@@ -220,4 +230,34 @@ fn rejects_uncovered_persistence_and_releases_a_matching_prefix() {
         assert!(claims::acknowledgement_is_covered(&input));
         assert_eq!(observation.releases(height), (2..=3).contains(&height));
     }
+}
+
+#[test]
+fn at_maximum_height_every_pending_key_is_released() {
+    let observation = Observation {
+        lowest_pending: u64::MAX - 1,
+        highest_pending: u64::MAX,
+        tracked_finalized: u64::MAX,
+        persisted_height: u64::MAX,
+        persisted_digest: 11,
+        pending_digest: Some(11),
+        query_pending: true,
+    };
+    assert!(observation.releases(u64::MAX));
+    assert!(observation.releases(u64::MAX - 1));
+    assert!(!observation.releases(u64::MAX - 2));
+
+    let pending = BTreeMap::from([(u64::MAX - 2, ()), (u64::MAX, ())]);
+    let split = |mut pending: BTreeMap<u64, ()>, next| {
+        let retained = pending.split_off(&next);
+        (pending, retained)
+    };
+    let (released, retained) =
+        crate::acknowledgement::drain_prefix(pending, u64::MAX - 1, split, BTreeMap::new());
+    assert_eq!(released, BTreeMap::from([(u64::MAX - 2, ())]));
+    assert_eq!(retained, BTreeMap::from([(u64::MAX, ())]));
+    let (released, retained) =
+        crate::acknowledgement::drain_prefix(retained, u64::MAX, split, BTreeMap::new());
+    assert_eq!(released, BTreeMap::from([(u64::MAX, ())]));
+    assert!(retained.is_empty());
 }

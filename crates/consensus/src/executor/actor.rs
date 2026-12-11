@@ -125,7 +125,9 @@ use tracing::{
 
 use super::{
     Config, ExecutionLayer, Finalized, Marshal,
-    acknowledgement::{lookup_limit, release_endpoint, requires_canonical_match},
+    acknowledgement::{
+        admits_redelivery, drain_prefix, lookup_limit, release_endpoint, requires_canonical_match,
+    },
     ingress::{Build, BuiltProposal, Command, Message, VerificationReceipt, VerifyBlock},
 };
 use crate::{
@@ -1083,14 +1085,15 @@ where
             self.delivered_finalized_tip = (block.context().round, block.height(), block.digest());
         }
         self.deliveries_since_forkchoice += 1;
-        if requires_canonical_match(block.height().get(), self.local_state.finalized.0.get()) {
+        let delivered = block.height().get();
+        let tracked_finalized = self.local_state.finalized.0.get();
+        let canonical = if requires_canonical_match(delivered, tracked_finalized) {
             // NOTE: this block is already final on the execution layer. This
             // can happen if marshal is anchored below the EL and delivers
             // finalized blocks the EL already knows about. The execution layer
             // must confirm it is the block it finalized at this height before
             // it is queued for acknowledgement.
-            let canonical = self
-                .execution_node
+            self.execution_node
                 .canonical_block_hash(block.height().get())
                 .wrap_err_with(|| {
                     format!(
@@ -1098,16 +1101,18 @@ where
                         height `{}`",
                         block.height(),
                     )
-                })?;
-            ensure!(
-                canonical == Some(block.digest().0),
-                "re-delivered finalized block `{}` at height `{}` conflicts with the \
+                })?
+        } else {
+            None
+        };
+        ensure!(
+            admits_redelivery(delivered, tracked_finalized, block.digest().0, canonical),
+            "re-delivered finalized block `{}` at height `{}` conflicts with the \
                 execution layer's canonical block `{canonical:?}` at the same height, which \
                 the execution layer already considers final",
-                block.digest(),
-                block.height(),
-            );
-        }
+            block.digest(),
+            block.height(),
+        );
         self.pending_acknowledgements
             .insert(block.height(), request);
         self.acknowledge_persisted()
@@ -1172,11 +1177,17 @@ where
             }
             return Ok(());
         };
-        let pending = match endpoint.checked_add(1) {
-            Some(next) => self.pending_acknowledgements.split_off(&Height::new(next)),
-            None => BTreeMap::new(),
-        };
-        for (_, request) in std::mem::replace(&mut self.pending_acknowledgements, pending) {
+        let (released, retained) = drain_prefix(
+            std::mem::take(&mut self.pending_acknowledgements),
+            endpoint,
+            |mut pending, next| {
+                let retained = pending.split_off(&Height::new(next));
+                (pending, retained)
+            },
+            BTreeMap::new(),
+        );
+        self.pending_acknowledgements = retained;
+        for (_, request) in released {
             self.acknowledge(request);
         }
         Ok(())

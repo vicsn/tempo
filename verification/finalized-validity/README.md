@@ -4,7 +4,8 @@ The claims exercise the [application validity decisions](../../crates/consensus/
 used by [`Inner::build` and `Inner::verify_header`](../../crates/consensus/src/consensus/application/impl.rs).
 Both call `fresh_binding_matches` to compare the execution parent and full stamped
 Tempo consensus context. `CheckedHeader` carries the header verdict across the
-execution callback. See the [verification guide](../README.md) for the method.
+execution callback. After successful execution, `CheckedExecution::finish` requires
+a positive DKG verdict for a boundary proposal. See the [verification guide](../README.md) for the method.
 
 The [executor actor](../../crates/consensus/src/executor/actor.rs) carries the
 verification context in its ancestry walk and tags its answer with the target's
@@ -28,7 +29,7 @@ proposal's context.
 - [`claims.rs`](../../crates/consensus/src/consensus/application/validity/formal/claims.rs) states the properties. Read every claim.
 - [`claims/inputs.rs`](../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs) lists the finalized subject, application receipts and attributed share inputs. Read every field.
 - [`environment/model/evidence.rs`](../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs) describes when each kind of witness is eligible. Read the vote and receipt assumptions.
-- [`environment/model/quorum.rs`](../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs) models the attributed certificate shares, fault budget and receipt admission. Read which slot supplies each witness and when the scan rejects a transcript.
+- [`environment/model/quorum.rs`](../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs) selects an application receipt using the companion's attributed signer witness. Read how the selected slot and receipt bind to the finalized subject.
 - [`fuzz.rs`](../../crates/consensus/src/consensus/application/validity/formal/fuzz.rs) runs the same claims with a symbolic commitment. Review it as test code.
 - [`tests.rs`](../../crates/consensus/src/consensus/application/validity/formal/tests.rs) exercises real validity decisions on modeled evidence. Review it as test code.
 
@@ -55,16 +56,12 @@ proposal's context.
   The matching notarization for Inline and the finalization for Deferred or
   Coded each contain more signers than the Byzantine bound. Certificate
   verification supplies distinct signers and their independently attributed
-  shares. The corollary uses the upstream threshold and finalize-issuance
-  decisions to select an honest finalizer with a matching prior notarization. Inline then selects an honest
-  signer from that prior notarization's attributed bitmap and checks its own
-  receipt index, proposal subject and time before admission. The standalone
-  Rust finalization claim uses the pinned Commonware `Member` rows,
-  `NotarizeReceipt` slots, threshold arithmetic and `admitted_before` check.
-  It scans the authenticated finalize bitmap and checks the fault budget across
-  all committee slots. In Inline mode it also scans the prior notarization
-  slots of an honest finalizer. Without a checked witness the admitted share
-  count in either scan can be no greater than the fault count.
+  shares. Commonware's `matching_witness` checks the finalize bitmap and fault
+  budget, then returns an honest finalizer and an honest issuer of a share in
+  that finalizer's matching prior notarization. It ties each index and time to
+  the authenticated receipt observations. Tempo checks the prior notarizer's
+  application receipt in Inline mode and the finalizer's own receipt in
+  Deferred and Coded modes.
 - Honest validators use the same wrapper mode within the epoch. Tempo's
   standard factory selects by the preceding boundary timestamp. Configuration
   agreement, including whether coded mode is enabled, is a premise.
@@ -110,5 +107,7 @@ proposal's context.
 ## Running it
 
 Run `verification/check.sh finalized-validity` from the repository root with the
-[pinned Commonware proof checkout](../README.md). Lean also checks the
-`TempoFreshValidity.certified_application_witness` corollary over attributed signers.
+[pinned Commonware proof checkout](../README.md). Lean checks both the
+`TempoFreshValidity.certified_application_witness` corollary over attributed signer
+sets and `TempoFreshValidity.attributed_application_witness` for the exact signer
+returned by Commonware.

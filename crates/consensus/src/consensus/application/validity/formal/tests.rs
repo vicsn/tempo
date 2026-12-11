@@ -117,6 +117,37 @@ fn inline_uses_a_prior_honest_notarizer_and_deferred_modes_use_the_finalizer() {
 }
 
 #[test]
+fn only_the_receipt_at_the_mode_specific_issuer_can_witness() {
+    let mut members = [member(0), member(1), member(2), member(3)];
+    // The last honest finalizer is slot 2. Its first earlier honest
+    // notarizer is slot 1, with a different callback.
+    members[2].notarize_receipts[1] = Some(NotarizeReceipt {
+        subject: 1,
+        issued_at: 2,
+    });
+    let mut round = Round {
+        mode: Mode::Inline,
+        subject: 1,
+        finalized: Subject {
+            block: 1,
+            parent: 7,
+            context: 8,
+        },
+    };
+    let receipts = [None, receipt(1, 8, Evidence::Built(checks())), None, None];
+    let finalizers = [true, true, true, false];
+    assert_eq!(
+        review_finalization(&round, &members, &finalizers, &receipts, &Binding, 4),
+        Some(true),
+    );
+    round.mode = Mode::Deferred;
+    assert_eq!(
+        review_finalization(&round, &members, &finalizers, &receipts, &Binding, 4),
+        None,
+    );
+}
+
+#[test]
 fn another_subject_and_optimism_do_not_justify_a_fresh_finalize_vote() {
     let members = [member(0), member(1), member(2), member(3)];
     let mut receipts = [

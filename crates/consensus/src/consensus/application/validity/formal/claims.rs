@@ -1,5 +1,7 @@
 //! Executable validity claims for fresh finalized proposals.
 
+use crate::validity::CallbackSubject;
+
 use super::environment::model::{
     Bind, Evidence, honest_vote, quorum::review_finalization, witness_vote,
 };
@@ -11,7 +13,7 @@ pub mod inputs;
 /// `input` admits its evidence, that evidence records a passing parent, context, header,
 /// execution and boundary check. Optimistic notarization and durability-only certification
 /// cannot serve as that witness.
-/// Depends 80% on trusted code (statement 28%, assumptions 52%, plumbing 0%) of 64 lines.
+/// Depends 76% on trusted code (statement 22%, assumptions 54%, plumbing 0%) of 82 lines.
 pub(crate) fn fresh_witness_has_passed_all_checks(
     input: &inputs::FreshWitnessHasPassedAllChecks,
 ) -> bool {
@@ -35,7 +37,7 @@ pub(crate) fn fresh_witness_has_passed_all_checks(
 /// When `input` supplies an eligible witness for the finalized parent, context and
 /// commitment under `bind`, either the finalized block passed every check or a distinct
 /// observed block opened the same commitment. This links a witness to a specific block.
-/// Depends 83% on trusted code (statement 39%, assumptions 44%, plumbing 0%) of 75 lines.
+/// Depends 72% on trusted code (statement 33%, assumptions 39%, plumbing 0%) of 114 lines.
 pub(crate) fn finalized_subject_is_valid<T: Bind>(
     bind: &T,
     input: &inputs::FinalizedSubjectIsValid,
@@ -44,17 +46,26 @@ pub(crate) fn finalized_subject_is_valid<T: Bind>(
     let finalized = &input.finalized;
     let receipt = &input.receipt;
     let observed = &receipt.subject;
-    if !honest_vote(mode, witness_vote(mode), receipt.evidence)
-        || observed.parent != finalized.parent
-        || observed.context != finalized.context
-        || bind.commitment(observed.block) != bind.commitment(finalized.block)
-    {
+    let returned = CallbackSubject {
+        block: bind.commitment(observed.block),
+        parent: observed.parent,
+        context: observed.context,
+    };
+    let expected = CallbackSubject {
+        block: bind.commitment(finalized.block),
+        parent: finalized.parent,
+        context: finalized.context,
+    };
+    let Some(evidence) = returned.accept(&expected, receipt.evidence) else {
+        return true;
+    };
+    if !honest_vote(mode, witness_vote(mode), evidence) {
         return true;
     }
     if observed.block != finalized.block {
-        return bind.commitment(observed.block) == bind.commitment(finalized.block);
+        return returned.block == expected.block;
     }
-    match receipt.evidence {
+    match evidence {
         Evidence::Built(c) | Evidence::Verified(c) => {
             c.parent_matches
                 && c.context_matches
@@ -70,7 +81,7 @@ pub(crate) fn finalized_subject_is_valid<T: Bind>(
 /// supplies an admissible finalize quorum and its corresponding observations, the
 /// selected witness clears every check or opens a collision under `bind`. Inline uses
 /// a prior notarizer. Deferred and coded modes use the honest finalizer's own receipt.
-/// Depends 95% on trusted code (statement 18%, assumptions 77%, plumbing 0%) of 255 lines.
+/// Depends 82% on trusted code (statement 30%, assumptions 52%, plumbing 0%) of 179 lines.
 pub(crate) fn certified_application_witness<T: Bind>(
     bind: &T,
     input: &inputs::CertifiedApplicationWitness,

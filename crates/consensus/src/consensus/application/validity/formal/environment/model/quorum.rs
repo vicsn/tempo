@@ -1,8 +1,7 @@
 //! Authenticated share slots and application receipts for one fresh proposal.
 
-use commonware_verification_simplex::{
-    formal::environment::model::quorum::{Member, NotarizeReceipt, admitted_before},
-    threshold::{max_faults_3f1, quorum_size},
+use commonware_verification_simplex::formal::environment::model::quorum::{
+    Member, matching_witness,
 };
 
 use super::evidence::{Bind, Mode, Receipt, Subject, honest_vote, witness_vote};
@@ -23,6 +22,9 @@ fn review_receipt<T: Bind>(
     bind: &T,
     signer: usize,
 ) -> Option<bool> {
+    if signer >= receipts.len() {
+        return None;
+    }
     let Some(receipt) = &receipts[signer] else {
         return None;
     };
@@ -44,132 +46,8 @@ fn review_receipt<T: Bind>(
     ))
 }
 
-/// Counts only authenticated shares of the indicated certificate. The same
-/// committee slot determines the fault count in both certification phases.
-struct Review {
-    shares: u32,
-    faults: u32,
-    witness: bool,
-}
-
-impl Review {
-    fn new() -> Self {
-        Self {
-            shares: 0,
-            faults: 0,
-            witness: false,
-        }
-    }
-
-    fn record(self, faulty: bool, share: bool, witness: bool) -> Self {
-        Self {
-            shares: self.shares.saturating_add(share as u32),
-            faults: self.faults.saturating_add(faulty as u32),
-            witness: self.witness || witness,
-        }
-    }
-
-    fn admitted(self, f: u32, q: u32) -> Option<bool> {
-        if self.shares >= q && self.faults <= f {
-            Some(self.witness)
-        } else {
-            None
-        }
-    }
-}
-
-fn prior_share(receipt: &Option<NotarizeReceipt>, subject: u64, admitted_at: u64) -> bool {
-    matches!(receipt, Some(share)
-        if share.subject == subject && share.issued_at < admitted_at)
-}
-
-/// Searches the honest finalizer's prior notarization. Timing and subject
-/// come from that finalizer's Commonware transcript, with faults attributed
-/// by the common committee index.
-fn review_prior<T: Bind>(
-    round: &Round,
-    members: &[Member],
-    receipts: &[Option<Receipt>],
-    bind: &T,
-    finalizer: &Member,
-    f: u32,
-    q: u32,
-) -> Option<bool> {
-    let mut review = Review::new();
-    let mut i = 0;
-    while i < members.len() {
-        let faulty = members[i].faulty;
-        let share = prior_share(
-            &finalizer.notarize_receipts[i],
-            round.subject,
-            finalizer.notarization_at,
-        );
-        let witness = if share && !faulty {
-            match review_receipt(round, receipts, bind, i) {
-                Some(witness) => witness,
-                None => return None,
-            }
-        } else {
-            false
-        };
-        review = review.record(faulty, share, witness);
-        i += 1;
-    }
-    review.admitted(f, q)
-}
-
-fn review_member<T: Bind>(
-    round: &Round,
-    members: &[Member],
-    receipts: &[Option<Receipt>],
-    bind: &T,
-    member: &Member,
-    signer: usize,
-    n: u32,
-    f: u32,
-    q: u32,
-) -> Option<bool> {
-    // The pinned MatchingNotarization query gives the observed certificate
-    // precedence over a local notarize restored during replay.
-    if !member.certified
-        || !matches!(member.observed, Some(id) if id == round.subject)
-        || member.notarize_receipts.len() != members.len()
-        || !admitted_before(member, round.subject, n, q)
-    {
-        return None;
-    }
-    match round.mode {
-        Mode::Inline => review_prior(round, members, receipts, bind, member, f, q),
-        Mode::Deferred | Mode::Coded => review_receipt(round, receipts, bind, signer),
-    }
-}
-
-fn review_finalize_share<T: Bind>(
-    round: &Round,
-    members: &[Member],
-    receipts: &[Option<Receipt>],
-    bind: &T,
-    member: &Member,
-    signer: usize,
-    share: bool,
-    n: u32,
-    f: u32,
-    q: u32,
-) -> Option<bool> {
-    if !share {
-        return Some(false);
-    }
-    if !member.left {
-        return None;
-    }
-    if member.faulty {
-        return Some(false);
-    }
-    review_member(round, members, receipts, bind, member, signer, n, f, q)
-}
-
-/// Admits an independently attributed finalize quorum before asserting that
-/// an honest issuer supplies a checked witness or commitment collision.
+/// Uses the attributed honest issuer to select the application receipt.
+/// Receipt slots are authenticated by the same committee indices as the votes.
 pub(crate) fn review_finalization<T: Bind>(
     round: &Round,
     members: &[Member],
@@ -178,29 +56,15 @@ pub(crate) fn review_finalization<T: Bind>(
     bind: &T,
     n: u32,
 ) -> Option<bool> {
-    if n == 0
-        || members.len() != n as usize
-        || finalizers.len() != n as usize
-        || receipts.len() != n as usize
-        || bind.commitment(round.finalized.block) != round.subject
-    {
+    if receipts.len() != members.len() || bind.commitment(round.finalized.block) != round.subject {
         return None;
     }
-    let f = max_faults_3f1(n);
-    let q = quorum_size(n, f);
-    let mut review = Review::new();
-    let mut i = 0;
-    while i < members.len() {
-        let member = &members[i];
-        let share = finalizers[i];
-        let witness = match review_finalize_share(
-            round, members, receipts, bind, member, i, share, n, f, q,
-        ) {
-            Some(witness) => witness,
-            None => return None,
-        };
-        review = review.record(member.faulty, share, witness);
-        i += 1;
-    }
-    review.admitted(f, q)
+    let Some(witness) = matching_witness(n, members, finalizers, round.subject) else {
+        return None;
+    };
+    let signer = match round.mode {
+        Mode::Inline => witness.notarizer,
+        Mode::Deferred | Mode::Coded => witness.finalizer,
+    };
+    review_receipt(round, receipts, bind, signer)
 }

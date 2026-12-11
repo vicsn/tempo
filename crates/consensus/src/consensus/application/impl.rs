@@ -590,13 +590,13 @@ where
             }
         };
 
-        let proposed_outcome = match self
+        let checked = match self
             .executor
             .verify_block(context, block.clone())
             .await
             .map(|verdict| header.executed(verdict))
         {
-            Ok(Some((proposed_outcome, duration))) => {
+            Ok(Some((checked, duration))) => {
                 self.estimator.on_block_verified(
                     block.height().get(),
                     ValidationLatencyWorkload::new(
@@ -609,7 +609,7 @@ where
                 // Only the local clock gates voting: in deferred mode this
                 // delays certification, while notarization may happen earlier.
                 wait_until_timestamp(&runtime, block.inner().timestamp_millis()).await;
-                proposed_outcome
+                checked
             }
             Ok(None) => return false,
             Err(error) => {
@@ -621,24 +621,24 @@ where
         // Only a boundary block carries a DKG outcome. Compare it after
         // `verify_block`: our outcome reads the parent's state, which the
         // engine has only once it has executed the block.
-        let verified = match proposed_outcome {
-            None => true,
+        let boundary_passed = match checked.boundary() {
+            None => None,
             Some(outcome) => {
                 let (parent, ceremony) =
                     boundary.expect("`verify_header` decodes an outcome only for a boundary block");
-                if self.is_t15(block.inner().header().timestamp()) {
+                let passed = if self.is_t15(block.inner().header().timestamp()) {
                     // Execution has checked the rest of the outcome against
                     // the parent state.
-                    self.verify_boundary_output(ceremony, &outcome)
-                        .await
-                        .is_ok()
+                    self.verify_boundary_output(ceremony, outcome).await.is_ok()
                 } else {
-                    self.verify_boundary_outcome(parent.inner(), ceremony, &outcome)
+                    self.verify_boundary_outcome(parent.inner(), ceremony, outcome)
                         .await
                         .is_ok()
-                }
+                };
+                Some(passed)
             }
         };
+        let verified = checked.finish(boundary_passed);
         if verified {
             debug!("fresh application verification passed");
         }

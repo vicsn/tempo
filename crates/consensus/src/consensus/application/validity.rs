@@ -5,7 +5,7 @@ pub(super) fn fresh_binding_matches(parent_matches: bool, context_matches: bool)
 }
 
 /// Identity carried with an application callback.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub(crate) struct CallbackSubject<TDigest, TContext> {
     /// Execution block submitted for verification.
@@ -40,12 +40,35 @@ impl<T> CheckedHeader<T> {
     pub(super) fn new(value: T) -> Self {
         Self(value)
     }
+}
 
+impl<T> CheckedHeader<Option<T>> {
     /// Preserve the header result only for a positive executor verdict.
-    pub(super) fn executed<D>(self, verdict: Option<D>) -> Option<(T, D)> {
+    pub(super) fn executed<D>(self, verdict: Option<D>) -> Option<(CheckedExecution<T>, D)> {
         match verdict {
-            Some(duration) => Some((self.0, duration)),
+            Some(duration) => Some((CheckedExecution(self.0), duration)),
             None => None,
+        }
+    }
+}
+
+/// A successful header check and execution of the same proposal.
+pub(super) struct CheckedExecution<T>(Option<T>);
+
+impl<T> CheckedExecution<T> {
+    /// The DKG outcome to check for a boundary proposal.
+    pub(super) const fn boundary(&self) -> Option<&T> {
+        match &self.0 {
+            Some(boundary) => Some(boundary),
+            None => None,
+        }
+    }
+
+    /// Complete a regular proposal directly and require a positive DKG verdict at a boundary.
+    pub(super) fn finish(self, boundary_passed: Option<bool>) -> bool {
+        match self.0 {
+            None => true,
+            Some(_) => matches!(boundary_passed, Some(true)),
         }
     }
 }
@@ -76,6 +99,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn boundary_execution_requires_a_boundary_verdict() {
+        let execute = |boundary| {
+            CheckedHeader::new(boundary)
+                .executed(Some(()))
+                .expect("successful execution")
+                .0
+        };
+        assert!(CheckedHeader::new(Some(7)).executed(None::<()>).is_none());
+        assert!(execute(None).finish(None));
+        assert!(!execute(Some(7)).finish(None));
+        assert!(!execute(Some(7)).finish(Some(false)));
+        assert!(execute(Some(7)).finish(Some(true)));
     }
 
     #[test]

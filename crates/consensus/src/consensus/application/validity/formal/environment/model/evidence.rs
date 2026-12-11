@@ -1,6 +1,6 @@
 //! The relevant vote and evidence in each homogeneous epoch mode.
 
-use super::{CheckedHeader, fresh_binding_matches};
+use super::{CallbackSubject, CheckedHeader, fresh_binding_matches};
 
 #[derive(Clone, Copy)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
@@ -43,24 +43,35 @@ pub(crate) fn witness_vote(mode: Mode) -> ApplicationVote {
 
 // The caller associates all observations with the same proposal. For a regular
 // block, boundary_passed means no boundary comparison was applicable.
-pub(crate) fn checks_passed(checks: Checks) -> bool {
+pub(crate) fn verified(checks: Checks) -> bool {
     if !fresh_binding_matches(checks.parent_matches, checks.context_matches)
         || !checks.header_passed
     {
         return false;
     }
-    let header = CheckedHeader::new(checks.boundary_passed);
+    let header = CheckedHeader::new(Some(()));
     let execution = if checks.execution_passed {
         Some(())
     } else {
         None
     };
-    matches!(header.executed(execution), Some((true, ())))
+    match header.executed(execution) {
+        Some((checked, ())) => checked.finish(Some(checks.boundary_passed)),
+        None => false,
+    }
 }
 
 pub(crate) fn honest_vote(mode: Mode, vote: ApplicationVote, evidence: Evidence) -> bool {
     match evidence {
-        Evidence::Built(checks) | Evidence::Verified(checks) => checks_passed(checks),
+        // A successful local build comes from the builder, which supplies its own
+        // validity contract. Peer verification uses the shared completion path.
+        Evidence::Built(checks) => {
+            fresh_binding_matches(checks.parent_matches, checks.context_matches)
+                && checks.header_passed
+                && checks.execution_passed
+                && checks.boundary_passed
+        }
+        Evidence::Verified(checks) => verified(checks),
         Evidence::Optimistic => match mode {
             Mode::Inline => false,
             Mode::Deferred | Mode::Coded => matches!(vote, ApplicationVote::Notarize),
@@ -72,14 +83,7 @@ pub(crate) fn honest_vote(mode: Mode, vote: ApplicationVote, evidence: Evidence)
     }
 }
 
-#[derive(Clone, Copy)]
-/// An authenticated fresh proposal. Identities are equality-preserving names.
-#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
-pub struct Subject {
-    pub(crate) block: u64,
-    pub(crate) parent: u64,
-    pub(crate) context: u64,
-}
+pub type Subject = CallbackSubject<u64, u64>;
 
 #[derive(Clone, Copy)]
 /// Header and execution observations of the same proposed block. For a local

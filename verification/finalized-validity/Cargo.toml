@@ -17,10 +17,10 @@ arbitrary = { version = "1.4", features = ["derive"], optional = true }
 commonware-verification-simplex = { path = "../../../monorepo-simplex-auditable/verification/simplex" }
 
 [package.metadata.charon]
+opaque = ["commonware_verification_simplex::formal::environment::model::quorum::matching_witness"]
 include = [
     "commonware_verification_simplex::formal::environment::model::quorum::Member",
     "commonware_verification_simplex::formal::environment::model::quorum::NotarizeReceipt",
     "commonware_verification_simplex::formal::environment::model::replay::Crash",
-    "commonware_verification_simplex::formal::environment::model::quorum::admitted_before",
-    "commonware_verification_simplex::threshold::*",
+    "commonware_verification_simplex::formal::environment::model::quorum::MatchingWitness",
 ]

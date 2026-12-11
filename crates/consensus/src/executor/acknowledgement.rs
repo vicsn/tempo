@@ -38,3 +38,30 @@ pub(super) fn release_endpoint<H: PartialEq>(
 pub(super) fn requires_canonical_match(delivered: u64, tracked_finalized: u64) -> bool {
     delivered <= tracked_finalized
 }
+
+/// Whether an already executed delivery can enter the pending acknowledgement queue.
+pub(super) fn admits_redelivery<H: PartialEq>(
+    delivered: u64,
+    tracked_finalized: u64,
+    delivered_digest: H,
+    canonical: Option<H>,
+) -> bool {
+    if !requires_canonical_match(delivered, tracked_finalized) {
+        return true;
+    }
+    matches!(canonical, Some(digest) if H::eq(&digest, &delivered_digest))
+}
+
+/// Split the ordered pending entries into a released prefix and the retained suffix.
+/// `split_off` returns the entries below the key and the entries at or above it.
+pub(super) fn drain_prefix<T>(
+    pending: T,
+    endpoint: u64,
+    split_off: impl FnOnce(T, u64) -> (T, T),
+    empty: T,
+) -> (T, T) {
+    match endpoint.checked_add(1) {
+        Some(next) => split_off(pending, next),
+        None => (pending, empty),
+    }
+}

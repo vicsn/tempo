@@ -20,3 +20,7 @@ of tempo_verification_fresh_validity.formal.claims
 /-- info: 'TempoFreshValidity.certified_application_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms TempoFreshValidity.certified_application_witness
+
+/-- info: 'TempoFreshValidity.attributed_application_witness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms TempoFreshValidity.attributed_application_witness

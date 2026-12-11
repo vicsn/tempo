@@ -1,17 +1,17 @@
 # Executor acknowledgement agreement, proved in Lean
 
-The claims call [`lookup_limit`, `release_endpoint` and `requires_canonical_match`](../../crates/consensus/src/executor/acknowledgement.rs)
+The claims call the [production acknowledgement decisions](../../crates/consensus/src/executor/acknowledgement.rs)
 from the [executor](../../crates/consensus/src/executor/actor.rs). The actor bounds
 the durability read, retrieves the pending entry at the response height and
-drains through the endpoint returned by the shared matcher. Redelivery has a
-separate canonical hash check. See the [verification guide](../README.md) for the method.
+calls `drain_prefix` with the returned endpoint and the pending map.
+`admits_redelivery` checks the independently read canonical hash. See the [verification guide](../README.md) for the method.
 
 ## What an auditor reads
 
 - [`claims.rs`](../../crates/consensus/src/executor/formal/claims.rs) states the properties. Read every claim.
 - [`claims/inputs.rs`](../../crates/consensus/src/executor/formal/claims/inputs.rs) lists the independent durability response sequences and Commonware history rows. Read every field.
 - [`environment/model.rs`](../../crates/consensus/src/executor/formal/environment/model.rs) defines the storage and ancestry contracts. Read each observation and consistency condition.
-- [`environment/model/delivery.rs`](../../crates/consensus/src/executor/formal/environment/model/delivery.rs) models when a paired delivery is eligible during Commonware replay. Read the selection and sealing requirements.
+- [`environment/model/delivery.rs`](../../crates/consensus/src/executor/formal/environment/model/delivery.rs) uses the paired observation from Commonware's `history::evaluate_at`. Read the observation and sealing requirements.
 - [`fuzz.rs`](../../crates/consensus/src/executor/formal/fuzz.rs) runs the same claims with symbolic execution identities. Review it as test code.
 - [`tests.rs`](../../crates/consensus/src/executor/formal/tests.rs) exercises the real acknowledgement decisions and histories that seal at different views. Review it as test code.
 
@@ -49,7 +49,9 @@ separate canonical hash check. See the [verification guide](../README.md) for th
 - A modeled observation pairs a pending range with one successful durability
   read. The production matcher rejects out-of-range responses, missing
   exact-height pending entries and conflicting digests. The actor drains
-  existing entries at and below the returned endpoint. No drain follows an
+  existing entries at and below the returned endpoint, including the maximum
+  height. The observed entry at the queried height can be absent even inside
+  the pending range. No drain follows an
   empty pending map or a read error. The model uses equality-preserving names
   for full hashes. Each retry observes its own pending state and response.
   Each replica's response sequence is scanned until an attempt first releases
@@ -61,10 +63,10 @@ separate canonical hash check. See the [verification guide](../README.md) for th
 | --- | --- |
 | Authenticated receipt and delivery projection | The model takes Commonware's authenticated history rows and the shared trusted floor as inputs. Connecting live votes and deliveries to those rows is an upstream obligation. |
 | Engine API transitions, storage recovery and hashing | Persistence and validated-header ancestry are supplied by the environment. The model checks each replica's consistency equations. |
-| Actor scheduling, map and channel operations, waiter delivery and eventual persistence | The release claims project ordered draining at a queried height from the endpoint returned by Rust. The actor supplies the current range and exact-height map entry. |
+| Actor scheduling, map and channel operations, waiter delivery and eventual persistence | The release claims run `drain_prefix` with a single-key observation of the ordered split. Production uses `BTreeMap::split_off`, which the pinned extractor emits as an opaque operation. The actor supplies the current range and exact-height map entry. |
 
 ## Running it
 
 Run `verification/check.sh executor-prefix` from the repository root with the
-[pinned Commonware proof checkout](../README.md). Lean uses Commonware's
-`causal_rotating_prefix_true` theorem to check the paired delivery.
+[pinned Commonware proof checkout](../README.md). Lean applies Commonware's
+`history.evaluate_at_agreement` to the selected delivery and both final seals.

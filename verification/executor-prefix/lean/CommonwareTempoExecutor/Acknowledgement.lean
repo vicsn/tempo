@@ -29,6 +29,39 @@ private theorem endpoint_total (o : Observation) :
       acknowledgement.release_endpoint, hp] <;>
     repeat' (split <;> simp_all)
 
+private theorem releases_eval (o : Observation) (h endpoint : U64)
+    (ran : o.endpoint = ok (some endpoint)) :
+    o.releases h = ok (o.query_pending && decide (o.lowest_pending ≤ h) &&
+      decide (h ≤ o.highest_pending) && decide (h ≤ endpoint)) := by
+  have spec := U64.checked_add_bv_spec endpoint 1#u64
+  cases next : U64.checked_add endpoint 1#u64 with
+  | none =>
+    rw [next] at spec
+    have covered : h ≤ endpoint := by scalar_tac
+    cases present : o.query_pending <;> by_cases lo : o.lowest_pending ≤ h <;>
+      by_cases hi : h ≤ o.highest_pending <;>
+      simp [Observation.releases, ran, present, lo, hi, covered, acknowledgement.drain_prefix,
+        lift, next]
+  | some splitAt =>
+    rw [next] at spec
+    have cut : h.val < splitAt.val ↔ h ≤ endpoint := by scalar_tac
+    cases present : o.query_pending <;> by_cases lo : o.lowest_pending ≤ h <;>
+      by_cases hi : h ≤ o.highest_pending <;> by_cases covered : h ≤ endpoint <;>
+      simp [Observation.releases, ran, present, lo, hi, covered, acknowledgement.drain_prefix,
+        Observation.releases.closure.Insts.CoreOpsFunctionFnOncePairOptionU64U64PairOptionU64OptionU64.call_once,
+        lift, next, cut]
+
+private theorem released_present (o : Observation) (h : U64) (released : o.releases h = ok true) :
+    o.query_pending = true := by
+  obtain ⟨out, ran⟩ := endpoint_total o
+  cases out with
+  | none => simp [Observation.releases, ran] at released
+  | some endpoint =>
+    rw [releases_eval o h endpoint ran] at released
+    cases hp : o.query_pending
+    · simp [hp] at released
+    · rfl
+
 theorem released_bounds (o : Observation) (h : U64)
     (released : o.releases h = ok true) :
     o.lowest_pending ≤ h ∧ h ≤ o.persisted_height ∧
@@ -39,11 +72,14 @@ theorem released_bounds (o : Observation) (h : U64)
   cases out with
   | none => simp [Observation.releases, ran] at released
   | some endpoint =>
+    rw [releases_eval o h endpoint ran] at released
+    have tests := Result.ok_injective released
     have lowest : o.lowest_pending ≤ h := by
-      by_contra hn
-      simp [Observation.releases, ran, hn] at released
+      by_contra hl
+      simp [hl] at tests
     have covered : h ≤ endpoint := by
-      simpa [Observation.releases, ran, lowest] using released
+      by_contra hc
+      simp [hc] at tests
     by_cases notReady : o.lowest_pending > o.tracked_finalized
     · simp [Observation.endpoint, acknowledgement.lookup_limit, notReady] at ran
     · by_cases cappedByPending : o.highest_pending < o.tracked_finalized
@@ -60,20 +96,12 @@ theorem released_bounds (o : Observation) (h : U64)
         obtain ⟨rfl, _, limit, digest⟩ := matchRun
         exact ⟨lowest, covered, le_trans limit (le_of_not_gt cappedByPending), limit, digest⟩
 
-theorem admitted_redelivery_matches (delivered finalized : U64) (canonicalMatch : Bool)
-    (admitted : formal.environment.model.admission delivered finalized canonicalMatch = ok true)
-    (old : delivered ≤ finalized) : canonicalMatch = true := by
-  simpa [formal.environment.model.admission, acknowledgement.requires_canonical_match, old] using admitted
-
 private theorem releases_total (o : Observation) (h : U64) :
     ∃ granted, o.releases h = ok granted := by
   obtain ⟨out, ran⟩ := endpoint_total o
   cases out with
   | none => exact ⟨false, by simp [Observation.releases, ran]⟩
-  | some endpoint =>
-    by_cases lowest : o.lowest_pending ≤ h
-    · exact ⟨decide (h ≤ endpoint), by simp [Observation.releases, ran, lowest]⟩
-    · exact ⟨false, by simp [Observation.releases, ran, lowest]⟩
+  | some endpoint => exact ⟨_, releases_eval o h endpoint ran⟩
 
 private theorem output {r : Result α} {P : α → Prop} (h : WP.spec r P) :
     ∃ x, r = ok x ∧ P x := by
@@ -130,16 +158,21 @@ theorem acknowledgement_is_covered_true : claim% acknowledgement_is_covered := b
   cases granted
   · simp [hr]
   · obtain ⟨hl, hp, hh, hf, hd⟩ := released_bounds o h hr
-    simp [hr, hl, hp, hh, hf, hd]
+    simp [hr, released_present o h hr, hl, hp, hh, hf, hd]
 
 theorem redelivery_requires_canonical_hash_true : claim% redelivery_requires_canonical_hash := by
   intro input
-  obtain ⟨delivered, finalized, canonicalMatch⟩ := input
+  obtain ⟨delivered, finalized, digest, canonical⟩ := input
   by_cases old : delivered ≤ finalized
-  · cases canonicalMatch <;> simp [redelivery_requires_canonical_hash, formal.environment.model.admission,
-      acknowledgement.requires_canonical_match, old]
+  · cases canonical with
+    | none => simp [redelivery_requires_canonical_hash, acknowledgement.admits_redelivery,
+        acknowledgement.requires_canonical_match, old]
+    | some canonical =>
+      by_cases same : canonical = digest <;>
+        simp [redelivery_requires_canonical_hash, acknowledgement.admits_redelivery,
+          acknowledgement.requires_canonical_match, old, not_lt_of_ge old, same]
   · have next : finalized < delivered := lt_of_not_ge old
-    simp [redelivery_requires_canonical_hash, formal.environment.model.admission,
+    simp [redelivery_requires_canonical_hash, acknowledgement.admits_redelivery,
       acknowledgement.requires_canonical_match, old, next]
 
 theorem acknowledged_prefix_agreement_true : claim% acknowledged_prefix_agreement := by

@@ -33,6 +33,11 @@ structure validity.CallbackSubject (TDigest : Type _) (TContext : Type _) where
 @[reducible]
 def validity.CheckedHeader (T : Type _) := T
 
+/-- [tempo_verification_fresh_validity::validity::CheckedExecution]
+    Source: '../../crates/consensus/src/consensus/application/validity/../validity.rs', lines 56:0-56:49 -/
+@[reducible]
+def validity.CheckedExecution (T : Type _) := Option T
+
 /-- [tempo_verification_fresh_validity::formal::environment::model::evidence::Checks]
     Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 20:0-26:1
     Visibility: public -/
@@ -73,19 +78,11 @@ structure formal.claims.inputs.FreshWitnessHasPassedAllChecks where
   mode : formal.environment.model.evidence.Mode
   evidence : formal.environment.model.evidence.Evidence
 
-/-- [tempo_verification_fresh_validity::formal::environment::model::evidence::Subject]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 78:0-82:1
-    Visibility: public -/
-structure formal.environment.model.evidence.Subject where
-  block : Std.U64
-  parent : Std.U64
-  context : Std.U64
-
 /-- [tempo_verification_fresh_validity::formal::environment::model::evidence::Receipt]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 88:0-91:1
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 92:0-95:1
     Visibility: public -/
 structure formal.environment.model.evidence.Receipt where
-  subject : formal.environment.model.evidence.Subject
+  subject : validity.CallbackSubject Std.U64 Std.U64
   evidence : formal.environment.model.evidence.Evidence
 
 /-- [tempo_verification_fresh_validity::formal::claims::inputs::FinalizedSubjectIsValid]
@@ -93,16 +90,16 @@ structure formal.environment.model.evidence.Receipt where
     Visibility: public -/
 structure formal.claims.inputs.FinalizedSubjectIsValid where
   mode : formal.environment.model.evidence.Mode
-  finalized : formal.environment.model.evidence.Subject
+  finalized : validity.CallbackSubject Std.U64 Std.U64
   receipt : formal.environment.model.evidence.Receipt
 
 /-- [tempo_verification_fresh_validity::formal::environment::model::quorum::Round]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 14:0-18:1
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 13:0-17:1
     Visibility: public -/
 structure formal.environment.model.quorum.Round where
   mode : formal.environment.model.evidence.Mode
   subject : Std.U64
-  finalized : formal.environment.model.evidence.Subject
+  finalized : validity.CallbackSubject Std.U64 Std.U64
 
 /-- [tempo_verification_fresh_validity::formal::claims::inputs::CertifiedApplicationWitness]
     Source: '../../crates/consensus/src/consensus/application/validity/formal/claims/inputs.rs', lines 21:0-27:1
@@ -131,15 +128,8 @@ inductive formal.environment.model.evidence.ApplicationVote where
 | Finalize : formal.environment.model.evidence.ApplicationVote
 
 /-- Trait declaration: [tempo_verification_fresh_validity::formal::environment::model::evidence::Bind]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 95:0-97:1 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 99:0-101:1 -/
 structure formal.environment.model.evidence.Bind (Self : Type _) where
   commitment : Self → Std.U64 → RustM Std.U64
-
-/-- [tempo_verification_fresh_validity::formal::environment::model::quorum::Review]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/quorum.rs', lines 49:0-53:1 -/
-structure formal.environment.model.quorum.Review where
-  shares : Std.U32
-  faults : Std.U32
-  witness : Bool
 
 end tempo_verification_fresh_validity

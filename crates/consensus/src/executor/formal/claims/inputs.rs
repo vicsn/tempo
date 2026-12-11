@@ -14,7 +14,8 @@ pub struct AcknowledgementIsCovered {
 pub struct RedeliveryRequiresCanonicalHash {
     pub delivered: u64,
     pub tracked_finalized: u64,
-    pub canonical_matches: bool,
+    pub delivered_digest: u64,
+    pub canonical: Option<u64>,
 }
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]

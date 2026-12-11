@@ -3,7 +3,7 @@
 #[path = "model/delivery.rs"]
 pub(crate) mod delivery;
 
-use crate::acknowledgement::{lookup_limit, release_endpoint};
+use crate::acknowledgement::{drain_prefix, lookup_limit, release_endpoint};
 
 /// The pending range and one successful storage response. The exact-height
 /// pending entry may be absent. Digests preserve equality of validated hashes.
@@ -16,6 +16,7 @@ pub struct Observation {
     pub persisted_height: u64,
     pub persisted_digest: u64,
     pub pending_digest: Option<u64>,
+    pub query_pending: bool,
 }
 
 impl Observation {
@@ -36,21 +37,31 @@ impl Observation {
         )
     }
 
-    /// Projects the actor's ordered drain at a queried pending height.
-    /// Marshal supplies a contiguous pending finalized chain.
+    /// Observes membership of the queried key in the released prefix.
+    /// An ordered-map split keeps an existing key on exactly one side.
     pub fn releases(&self, height: u64) -> bool {
-        match self.endpoint() {
-            Some(endpoint) => self.lowest_pending <= height && height <= endpoint,
-            None => false,
-        }
+        let Some(endpoint) = self.endpoint() else {
+            return false;
+        };
+        let pending = if self.query_pending
+            && self.lowest_pending <= height
+            && height <= self.highest_pending
+        {
+            Some(height)
+        } else {
+            None
+        };
+        let (released, _) = drain_prefix(
+            pending,
+            endpoint,
+            |entry, split| match entry {
+                Some(key) if key < split => (Some(key), None),
+                _ => (None, entry),
+            },
+            None,
+        );
+        matches!(released, Some(_))
     }
-}
-
-/// The admission check for a delivery after VALID. At and below tracked finality,
-/// the actor requires a canonical hash to exist and match the delivered hash.
-pub fn admission(delivered: u64, tracked_finalized: u64, canonical_matches: bool) -> bool {
-    !crate::acknowledgement::requires_canonical_match(delivered, tracked_finalized)
-        || canonical_matches
 }
 
 /// Read the execution hash at a height on an authenticated descendant's

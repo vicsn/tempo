@@ -1,6 +1,6 @@
 //! Application observations and the attributed quorum model.
 
-use crate::validity::{CheckedHeader, fresh_binding_matches};
+use crate::validity::{CallbackSubject, CheckedHeader, fresh_binding_matches};
 
 #[path = "model/evidence.rs"]
 pub(crate) mod evidence;

@@ -52,9 +52,10 @@ authenticated quorum and causal rotating ancestry modules. Extraction
 checks the companion Rust crate, production decision sources, generated semantics,
 and imported proof modules against
 `commonware-proof.sha256`. The manifest pins the sources from
-`a255772fa7f4730e24e680d4c6f904a069bb1496` with the claim coverage comments
-and their generated source locations. Both compositions refer to the companion
-Rust crate by path. `Cargo.lock` continues to select the registry release above.
+`27f53c9817d2185c8b3ea414152f5886b63ce915`. The composed claims use its authenticated issuer
+witness and paired history observation, including their generated source locations. Both compositions refer to the companion
+Rust crate by path. The manifest lists their companion source dependencies.
+`Cargo.lock` continues to select the registry release above.
 During extraction, the linker compares copies of Commonware declarations to the
 pinned owner's generated definitions and binds external functions to their
 Rust-qualified names. Lean checks the imported functions against the types

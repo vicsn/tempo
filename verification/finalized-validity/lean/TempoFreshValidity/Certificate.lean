@@ -11,53 +11,7 @@ open Aeneas Aeneas.Std Result
 open commonware_verification_simplex
 open commonware_verification_simplex.formal.environment.model
 
-namespace TempoFreshValidity
-
-/-- The pinned selector uses the certificate subject even if replay restored
-a different local notarize. -/
-private theorem certificate_candidate (id : U64) (certified : Bool) (replayed : Option U64) :
-    ∃ state, (do
-      let fresh ← signing.Signing.new Unit Unit
-      replay.finalize_from_certificate fresh id certified replayed) =
-      ok (if certified then some id else none, state) := by
-  cases certified <;> cases replayed <;>
-    (try (rename_i localSubject; by_cases he : id = localSubject)) <;>
-    simp_all [replay.finalize_from_certificate, slot_core.Slot.new,
-      slot_core.Slot.update_certificate, slot_core.Slot.replay_notarize,
-      slot_core.Slot.try_record_verified, slot_core.Slot.finalize_candidate,
-      slot_core.Slot.has_unequivocated_proposal, core.option.Option.is_some,
-      core.option.OptionShared0T.copied, signing.Signing.new, signing.Signing.replay_notarize,
-      signing.Signing.reserve_finalize, signing.Decision.is_pending]
-
-/-- The executable search checks this equivalent form of the Commonware
-matching-vote decision. -/
-theorem honest_matching_admission (m : quorum.Member) (subject : U64) (n q : U32)
-    (honest : m.faulty = false) :
-    quorum.supports m (.MatchingNotarization subject n q) = ok (true, true) ↔
-    m.left = true ∧ m.certified = true ∧ m.observed = some subject ∧
-      quorum.admitted_before m subject n q = ok true := by
-  cases o : m.observed with
-  | none =>
-    cases hl : m.left <;> simp [quorum.supports, honest, hl, o]
-  | some observed =>
-    obtain ⟨prior, ep⟩ := CommonwareSimplex.CertificateProof.prior_total m observed n q
-    obtain ⟨_, chosen⟩ := certificate_candidate observed m.certified m.replayed_notarize
-    simp [signing.Signing.new] at chosen
-    cases hl : m.left <;> cases hc : m.certified <;> cases prior <;>
-      by_cases hs : observed = subject <;>
-      simp_all [quorum.supports, signing.Signing.new]
-
-/-- An honest finalize share is issued only after the member's separately
-attributed prior notarization and the finalization subject agree. -/
-private theorem prior_witness (m : quorum.Member) (id : U64) (n q : U32)
-    (honest : m.faulty = false)
-    (vote : quorum.supports m (.MatchingNotarization id n q) = ok (true,true)) :
-    quorum.has_witness m (.MatchingNotarization id n q) = ok true := by
-  obtain ⟨_, _, observed, admitted⟩ := (honest_matching_admission m id n q honest).mp vote
-  simpa [quorum.has_witness, observed, quorum.admitted_before] using admitted
-
-end TempoFreshValidity
-
+open tempo_verification_fresh_validity
 open tempo_verification_fresh_validity.formal
 open tempo_verification_fresh_validity.formal.environment.model.evidence
 
@@ -68,11 +22,74 @@ private theorem honest_evidence (mode : Mode) (e : Evidence)
     ∃ c, (e = .Built c ∨ e = .Verified c) ∧ c.parent_matches = true ∧
       c.context_matches = true ∧ c.header_passed = true ∧
       c.execution_passed = true ∧ c.boundary_passed = true := by
-  have checked := claims.proofs.fresh_witness_has_passed_all_checks_true ⟨mode, e⟩
-  cases mode <;> cases e <;>
-    simp [claims.fresh_witness_has_passed_all_checks, witness_vote, honest_vote] at checked valid ⊢
-  all_goals simp_all
-  all_goals repeat' split at checked <;> simp_all
+  cases mode <;> cases e <;> simp [witness_vote, honest_vote] at valid ⊢
+  all_goals
+    rename_i c
+    obtain ⟨p, x, h, e, d⟩ := c
+    cases p <;> cases x <;> cases h <;> cases e <;> cases d <;>
+      simp [verified, validity.fresh_binding_matches, validity.CheckedHeader.new,
+        validity.CheckedHeaderOption.executed, validity.CheckedExecution.finish] at valid ⊢
+
+/-- A checked callback of the selected honest issuer either establishes the
+exact finalized subject or opens a collision under the same commitment. -/
+theorem checked_receipt (mode : Mode) (finalized : validity.CallbackSubject U64 U64)
+    (receipt : Receipt) {T : Type} (B : Bind T) (binding : T)
+    (matched : B.commitment binding receipt.subject.block = B.commitment binding finalized.block)
+    (parent : receipt.subject.parent = finalized.parent)
+    (context : receipt.subject.context = finalized.context)
+    (valid : (do let v ← witness_vote mode; honest_vote mode v receipt.evidence) = ok true) :
+    (receipt.subject.block ≠ finalized.block ∧
+      B.commitment binding receipt.subject.block = B.commitment binding finalized.block) ∨
+    (receipt.subject = finalized ∧ ∃ c,
+      (receipt.evidence = .Built c ∨ receipt.evidence = .Verified c) ∧
+      c.parent_matches = true ∧ c.context_matches = true ∧ c.header_passed = true ∧
+      c.execution_passed = true ∧ c.boundary_passed = true) := by
+  by_cases same : receipt.subject.block = finalized.block
+  · right
+    have subjectEq : receipt.subject = finalized := by
+      generalize e : receipt.subject = s at same parent context ⊢
+      cases s
+      cases finalized
+      congr
+    exact ⟨subjectEq, honest_evidence mode _ valid⟩
+  · exact Or.inl ⟨same, matched⟩
+
+/-- Consume the authenticated witness and use the receipt of exactly its issuer. -/
+theorem attributed_application_witness
+    (n : U32) (members : Slice quorum.Member) (finalizers : Slice Bool)
+    (subject : U64) (w : quorum.MatchingWitness)
+    (run : quorum.matching_witness n members finalizers subject = ok (some w))
+    (mode : Mode) (finalized : validity.CallbackSubject U64 U64) (receipt : Usize → Receipt)
+    {T : Type} (B : Bind T) (binding : T)
+    (certificate : B.commitment binding finalized.block = ok subject)
+    (application : ∀ signer, signer.val < members.length →
+      signer = (match mode with
+       | .Inline => w.notarizer
+       | _ => w.finalizer) →
+      B.commitment binding (receipt signer).subject.block = ok subject ∧
+      (receipt signer).subject.parent = finalized.parent ∧
+      (receipt signer).subject.context = finalized.context ∧
+      (do let v ← witness_vote mode; honest_vote mode v (receipt signer).evidence) = ok true) :
+    ∃ signer, signer = (match mode with
+      | .Inline => w.notarizer
+      | _ => w.finalizer) ∧
+      (((receipt signer).subject.block ≠ finalized.block ∧
+         B.commitment binding (receipt signer).subject.block = B.commitment binding finalized.block) ∨
+       ((receipt signer).subject = finalized ∧ ∃ c,
+         ((receipt signer).evidence = .Built c ∨ (receipt signer).evidence = .Verified c) ∧
+         c.parent_matches = true ∧ c.context_matches = true ∧ c.header_passed = true ∧
+         c.execution_passed = true ∧ c.boundary_passed = true)) := by
+  obtain ⟨_, _, _, fin, not, _⟩ :=
+    CommonwareSimplex.CertificateProof.matching_witness_sound n members finalizers subject w run
+  let signer := match mode with
+    | .Inline => w.notarizer
+    | _ => w.finalizer
+  have bound : signer.val < members.length := by
+    cases mode <;> assumption
+  obtain ⟨digest, parent, context, valid⟩ := application signer bound rfl
+  refine ⟨signer, ?_, checked_receipt mode finalized (receipt signer) B binding
+    (digest.trans certificate.symm) parent context valid⟩
+  cases mode <;> rfl
 
 /-- The callback contract is attached to the particular honest issuer and
 certified proposal. Inline uses an honest share of its prior notarization.
@@ -86,19 +103,19 @@ theorem certified_application_witness
     (budget : byzantine.card ≤ f.val)
     (shares : ∀ j ∈ finalizers, ∃ m, ms.index_usize j = ok m ∧
       (m.faulty = true ↔ j ∈ byzantine) ∧
-      quorum.supports m (.MatchingNotarization subject n q) = ok (true,true))
-    (mode : Mode) (finalized : Subject) (receipt : Usize → Receipt)
+      quorum.matching_finalize m subject n q = ok true)
+    (mode : Mode) (finalized : validity.CallbackSubject U64 U64) (receipt : Usize → Receipt)
     {T : Type} (B : Bind T) (binding : T)
     (certificate : B.commitment binding finalized.block = ok subject)
     (notarizers : quorum.Member → Finset Usize)
-    (attribution : ∀ m, quorum.has_witness m (.MatchingNotarization subject n q) = ok true →
+    (attribution : ∀ m, quorum.matching_observation m subject n q = ok true →
       q.val ≤ (notarizers m).card)
     (prior : ∀ m i, i ∈ notarizers m → ∃ r,
       m.notarize_receipts.val[i.val]? = some (some r) ∧ r.subject = subject ∧
       r.issued_at < m.notarization_at)
     (application : ∀ j i m, ms.index_usize j = ok m → m.faulty = false →
-      quorum.supports m (.MatchingNotarization subject n q) = ok (true,true) →
-      quorum.has_witness m (.MatchingNotarization subject n q) = ok true →
+      quorum.matching_finalize m subject n q = ok true →
+      quorum.matching_observation m subject n q = ok true →
       (match mode with
        | .Inline => i ∉ byzantine ∧ ∃ r, m.notarize_receipts.val[i.val]? = some (some r) ∧
                      r.subject = subject ∧ r.issued_at < m.notarization_at
@@ -124,7 +141,11 @@ theorem certified_application_witness
   obtain ⟨j, hj, hjHonest⟩ := Finset.not_subset.mp separate
   obtain ⟨m, hm, fault, hs⟩ := shares j hj
   have hf : m.faulty = false := by cases he : m.faulty <;> simp_all
-  have hw := prior_witness m subject n q hf hs
+  obtain ⟨_, _, emitted, seen, matching⟩ :=
+    CommonwareSimplex.CertificateProof.matching_sound m subject n q
+  have issuedTrue := Result.ok_injective (emitted.symm.trans hs)
+  have hw : quorum.matching_observation m subject n q = ok true := by
+    rw [seen, matching issuedTrue hf]
   obtain ⟨i, eligible⟩ : ∃ i : Usize, (match mode with
       | .Inline => i ∉ byzantine ∧ ∃ r, m.notarize_receipts.val[i.val]? = some (some r) ∧
                     r.subject = subject ∧ r.issued_at < m.notarization_at
@@ -139,13 +160,7 @@ theorem certified_application_witness
     | Deferred => exact ⟨j, rfl⟩
     | Coded => exact ⟨j, rfl⟩
   obtain ⟨digest, parent, context, valid⟩ := application j i m hm hf hs hw (by cases mode <;> exact eligible)
-  refine ⟨i, ?_⟩
-  by_cases equal : (receipt i).subject.block = finalized.block
-  · right
-    have subjectEq : (receipt i).subject = finalized := by
-      generalize e : (receipt i).subject = s at equal parent context ⊢
-      cases s; cases finalized; congr
-    exact ⟨subjectEq, honest_evidence mode _ valid⟩
-  · exact Or.inl ⟨equal, digest.trans certificate.symm⟩
+  exact ⟨i, checked_receipt mode finalized (receipt i) B binding
+    (digest.trans certificate.symm) parent context valid⟩
 
 end TempoFreshValidity
