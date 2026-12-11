@@ -95,9 +95,9 @@ impl FinalizationVerifier {
         extra_data: &[u8],
         expected_epoch: Epoch,
     ) -> Result<OnchainDkgOutcome, BoundaryError> {
-        let outcome = Self::decode_boundary(extra_data, expected_epoch)?;
+        let (scope, outcome) = Self::decode_scoped_boundary(extra_data, expected_epoch)?;
         self.scheme_provider.register(
-            outcome.epoch(),
+            scope,
             Scheme::certificate_verifier(NAMESPACE, *outcome.network_identity()),
         );
         Ok(outcome)
@@ -108,14 +108,21 @@ impl FinalizationVerifier {
         extra_data: &[u8],
         expected_epoch: Epoch,
     ) -> Result<OnchainDkgOutcome, BoundaryError> {
+        Self::decode_scoped_boundary(extra_data, expected_epoch).map(|(_, outcome)| outcome)
+    }
+
+    fn decode_scoped_boundary(
+        extra_data: &[u8],
+        expected_epoch: Epoch,
+    ) -> Result<(Epoch, OnchainDkgOutcome), BoundaryError> {
         let outcome = OnchainDkgOutcome::read(&mut commonware_codec::Copying(extra_data))?;
-        if !rules::binds_outcome(expected_epoch.get(), outcome.epoch().get()) {
-            return Err(BoundaryError::EpochMismatch {
+        let scope = rules::boundary_scope(expected_epoch.get(), outcome.epoch().get()).ok_or(
+            BoundaryError::EpochMismatch {
                 expected: expected_epoch,
                 actual: outcome.epoch(),
-            });
-        }
-        Ok(outcome)
+            },
+        )?;
+        Ok((Epoch::new(scope), outcome))
     }
 
     /// Decode and verify a certified block returned by the Tempo consensus RPC.
@@ -140,26 +147,23 @@ impl FinalizationVerifier {
             .containing(Height::new(height))
             .map(|info| info.epoch().get());
         let certificate_epoch = finalization.epoch().get();
-        match rules::bind_block(
+        use rules::VerificationError;
+        match rules::authenticate_bound_block(
             finalization.proposal.payload.0 == certified.block.hash(),
             block_epoch,
             certificate_epoch,
+            || self.verify_certificate(rng, &finalization),
         ) {
-            rules::Binding::Match => {}
-            rules::Binding::DigestMismatch => return Err(Error::BlockDigestMismatch),
-            rules::Binding::HeightOutOfRange => return Err(Error::HeightOutOfRange { height }),
-            rules::Binding::EpochMismatch(expected) => {
-                return Err(Error::EpochMismatch {
-                    height,
-                    expected,
-                    actual: certificate_epoch,
-                });
-            }
+            Ok(()) => Ok(finalization),
+            Err(VerificationError::Authentication(error)) => Err(error.into()),
+            Err(VerificationError::DigestMismatch) => Err(Error::BlockDigestMismatch),
+            Err(VerificationError::HeightOutOfRange) => Err(Error::HeightOutOfRange { height }),
+            Err(VerificationError::EpochMismatch(expected)) => Err(Error::EpochMismatch {
+                height,
+                expected,
+                actual: certificate_epoch,
+            }),
         }
-
-        self.verify_certificate(rng, &finalization)?;
-
-        Ok(finalization)
     }
 
     /// Verify an already decoded certificate without requiring its block.
@@ -169,17 +173,16 @@ impl FinalizationVerifier {
         finalization: &Finalization<Scheme<PublicKey, MinSig>, Digest>,
     ) -> Result<(), CertificateVerificationError> {
         let epoch = finalization.epoch();
-        let (scheme, used_network_identity) = match self.scheme_provider.registered_scheme(epoch) {
-            Some(scheme) => (scheme, false),
-            None if rules::allows_fallback(epoch.get(), self.network_identity.from_epoch) => {
-                (self.network_scheme.clone(), true)
-            }
-            None => {
-                return Err(CertificateVerificationError::IdentityUnavailable {
-                    epoch: epoch.get(),
-                    identity_from_epoch: self.network_identity.from_epoch,
-                });
-            }
+        let Some((scheme, used_network_identity)) = rules::select_scheme(
+            self.scheme_provider.registered_scheme(epoch),
+            epoch.get(),
+            self.network_identity.from_epoch,
+            || self.network_scheme.clone(),
+        ) else {
+            return Err(CertificateVerificationError::IdentityUnavailable {
+                epoch: epoch.get(),
+                identity_from_epoch: self.network_identity.from_epoch,
+            });
         };
 
         if !finalization.verify(rng, scheme.as_ref(), &Sequential) {

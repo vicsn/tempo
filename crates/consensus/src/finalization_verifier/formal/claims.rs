@@ -9,7 +9,7 @@ use super::{super::rules, environment::model};
 /// verifier must authenticate the certificate, its payload must match the block,
 /// and the block must lie in the certificate's epoch. A key from another scope
 /// or a mismatch between the body and header must not establish finality.
-/// Depends 75% on trusted code (statement 42%, assumptions 33%, plumbing 0%) of 69 lines.
+/// Depends 50% on trusted code (statement 50%, assumptions 0%, plumbing 0%) of 66 lines.
 pub(crate) fn binds_finality(input: &inputs::BindsFinality) -> bool {
     let inputs::BindsFinality {
         body_valid,
@@ -20,31 +20,35 @@ pub(crate) fn binds_finality(input: &inputs::BindsFinality) -> bool {
         fallback_from_epoch,
         fallback_signature_valid,
     } = *input;
-    !model::accept(
-        body_valid,
-        digest_matches,
-        block_epoch,
-        certificate_epoch,
-        registered_signature_valid,
-        fallback_from_epoch,
-        fallback_signature_valid,
-    ) || (body_valid
-        && digest_matches
-        && match block_epoch {
-            Some(epoch) => epoch == certificate_epoch,
-            None => false,
-        }
-        && match registered_signature_valid {
-            Some(valid) => valid,
-            None => certificate_epoch >= fallback_from_epoch && fallback_signature_valid,
-        })
+    !body_valid
+        || !matches!(
+            rules::authenticate_bound_block(digest_matches, block_epoch, certificate_epoch, || {
+                let selected = rules::select_scheme(
+                    registered_signature_valid,
+                    certificate_epoch,
+                    fallback_from_epoch,
+                    || fallback_signature_valid,
+                );
+                match selected {
+                    Some((true, _)) => Ok(()),
+                    _ => Err(()),
+                }
+            }),
+            Ok(())
+        )
+        || (digest_matches
+            && matches!(block_epoch, Some(epoch) if epoch == certificate_epoch)
+            && match registered_signature_valid {
+                Some(valid) => valid,
+                None => certificate_epoch >= fallback_from_epoch && fallback_signature_valid,
+            })
 }
 
 /// **Boundary installation binds the authenticated transition.** (Safety and liveness.)
 /// An accepted tip installs a DKG outcome at its own block or an authenticated ancestor
 /// precisely when that block ends an epoch and the outcome describes the next epoch.
 /// Otherwise a peer could install a verifier without authenticating its introduction.
-/// Depends 84% on trusted code (statement 49%, assumptions 35%, plumbing 0%) of 37 lines.
+/// Depends 76% on trusted code (statement 43%, assumptions 33%, plumbing 0%) of 42 lines.
 pub(crate) fn binds_boundary(input: &inputs::BindsBoundary) -> bool {
     let inputs::BindsBoundary {
         accepted_tip,
@@ -82,7 +86,7 @@ pub(crate) fn retires_fallbacks(input: &inputs::RetiresFallbacks) -> bool {
 /// installs and the certificate names its successor, acceptance requires a valid body, matching
 /// digest and epoch, and authentication by the boundary key. The old fallback may itself
 /// approve the certificate.
-/// Depends 77% on trusted code (statement 32%, assumptions 45%, plumbing 0%) of 102 lines.
+/// Depends 56% on trusted code (statement 35%, assumptions 21%, plumbing 0%) of 112 lines.
 pub(crate) fn finality_after_boundary(input: &inputs::FinalityAfterBoundary) -> bool {
     let inputs::FinalityAfterBoundary {
         ref boundary,
@@ -96,23 +100,29 @@ pub(crate) fn finality_after_boundary(input: &inputs::FinalityAfterBoundary) -> 
     if !boundary.installs() || cert_epoch != boundary.next_epoch {
         return true;
     }
-    let registered = if cert_epoch == boundary.outcome_epoch {
-        Some(boundary_key_valid)
+    let Some(scope) = rules::boundary_scope(boundary.next_epoch, boundary.outcome_epoch) else {
+        return false;
+    };
+    let registered = if cert_epoch == scope {
+        rules::registered(Some((boundary_key_valid, false)))
     } else {
         None
     };
-    !model::accept(
-        body_valid,
-        digest_matches,
-        block_epoch,
-        cert_epoch,
-        registered,
-        0,
-        fallback_key_valid,
-    ) || (boundary.tip_valid
-        && boundary.linked
-        && body_valid
-        && digest_matches
-        && matches!(block_epoch, Some(epoch) if epoch == cert_epoch)
-        && boundary_key_valid)
+    let accepted = body_valid
+        && matches!(
+            rules::authenticate_bound_block(digest_matches, block_epoch, cert_epoch, || {
+                match rules::select_scheme(registered, cert_epoch, 0, || fallback_key_valid) {
+                    Some((true, _)) => Ok(()),
+                    _ => Err(()),
+                }
+            }),
+            Ok(())
+        );
+    !accepted
+        || (boundary.tip_valid
+            && boundary.linked
+            && body_valid
+            && digest_matches
+            && matches!(block_epoch, Some(epoch) if epoch == cert_epoch)
+            && boundary_key_valid)
 }

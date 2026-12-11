@@ -47,6 +47,15 @@ fn tracks_boundary_identity() {
             )
             .expect("boundary should install the next identity");
 
+        assert!(matches!(
+            verifier.decode_and_verify(
+                &mut context,
+                &make_certified_block(block.clone(), &speculative),
+            ),
+            Err(Error::CertificateVerification(
+                super::CertificateVerificationError::Invalid
+            ))
+        ));
         let finalization = make_finalization(&block, Epoch::new(1), &next.schemes);
         let certified = make_certified_block(block, &finalization);
         verifier

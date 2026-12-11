@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use crate::finalization_verifier::rules::retain_scope;
+use crate::finalization_verifier::rules::{registered, retain_scope};
 use commonware_consensus::{simplex::scheme::bls12381_threshold::vrf::Scheme, types::Epoch};
 use commonware_cryptography::{
     bls12381::primitives::variant::MinSig,
@@ -60,12 +60,11 @@ impl SchemeProvider {
 
     /// Read an authenticated scope for choosing a verifier.
     pub(crate) fn registered_scheme(&self, epoch: Epoch) -> Option<Arc<Scheme<PublicKey, MinSig>>> {
-        self.inner
-            .lock()
-            .unwrap()
+        let schemes = self.inner.lock().unwrap();
+        let entry = schemes
             .get(&epoch)
-            .filter(|entry| !entry.fallback)
-            .map(|entry| entry.scheme.clone())
+            .map(|entry| (&entry.scheme, entry.fallback));
+        registered(entry).cloned()
     }
 
     /// Make a successful speculative verification available to Marshal.
@@ -154,6 +153,38 @@ mod tests {
                 provider.scheme(epoch).unwrap().identity(),
                 fixture.outcome.network_identity()
             );
+        });
+    }
+
+    #[test]
+    fn rotation_retires_only_fallbacks_at_or_after_its_epoch() {
+        deterministic::Runner::default().start(|mut context| async move {
+            let provider = SchemeProvider::new();
+            let rotation = Epoch::new(2);
+            let previous = Epoch::new(1);
+            let future = Epoch::new(3);
+            let retained = Epoch::new(4);
+            let fixture = dkg_fixture(&mut context, rotation);
+            let scheme = fixture.schemes[0].clone();
+            for epoch in [previous, rotation, future, retained] {
+                provider.cache_fallback(epoch, Arc::new(scheme.clone()));
+                assert!(provider.registered_scheme(epoch).is_none());
+            }
+            assert!(!provider.register(retained, scheme));
+            let historical = provider.scheme(previous).unwrap();
+            let registered = provider.registered_scheme(retained).unwrap();
+            provider.retire_fallbacks(rotation);
+            assert!(Arc::ptr_eq(
+                &historical,
+                &provider.scheme(previous).unwrap()
+            ));
+            assert!(provider.registered_scheme(previous).is_none());
+            assert!(provider.scheme(rotation).is_none());
+            assert!(provider.scheme(future).is_none());
+            assert!(Arc::ptr_eq(
+                &registered,
+                &provider.registered_scheme(retained).unwrap()
+            ));
         });
     }
 

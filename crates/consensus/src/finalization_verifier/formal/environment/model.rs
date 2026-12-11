@@ -10,30 +10,6 @@
 
 use super::super::super::rules;
 
-pub(crate) fn accept(
-    body_valid: bool,
-    digest_matches: bool,
-    block_epoch: Option<u64>,
-    certificate_epoch: u64,
-    registered_signature_valid: Option<bool>,
-    fallback_from_epoch: u64,
-    fallback_signature_valid: bool,
-) -> bool {
-    if !body_valid {
-        return false;
-    }
-    match rules::bind_block(digest_matches, block_epoch, certificate_epoch) {
-        rules::Binding::Match => match registered_signature_valid {
-            Some(valid) => valid,
-            None => {
-                rules::allows_fallback(certificate_epoch, fallback_from_epoch)
-                    && fallback_signature_valid
-            }
-        },
-        _ => false,
-    }
-}
-
 // A live boundary delivery is justified by an independently accepted certificate and by
 // the boundary's inclusion as that block or an authenticated ancestor. These are separate
 // prerequisites so an upstream announcement alone never becomes installation authority.
@@ -48,7 +24,8 @@ pub(crate) fn install_boundary(
     if !(accepted_tip && bound_to_tip) {
         return false;
     }
-    rules::is_epoch_end(height, epoch_end) && rules::binds_outcome(next_epoch, outcome_epoch)
+    rules::is_epoch_end(height, epoch_end)
+        && matches!(rules::boundary_scope(next_epoch, outcome_epoch), Some(_))
 }
 
 /// The authenticated tip and a boundary on its ancestry are separate inputs.

@@ -53,7 +53,7 @@ structure formal.claims.inputs.RetiresFallbacks where
   rotation : Std.U64
 
 /-- [tempo_verification_follower::formal::environment::model::Boundary]
-    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 57:0-64:1
+    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 34:0-41:1
     Visibility: public -/
 structure formal.environment.model.Boundary where
   tip_valid : Bool
@@ -75,13 +75,33 @@ structure formal.claims.inputs.FinalityAfterBoundary where
   boundary_key_valid : Bool
   fallback_key_valid : Bool
 
-/-- [tempo_verification_follower::rules::Binding]
-    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 4:0-9:1 -/
+/-- [tempo_verification_follower::rules::VerificationError]
+    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 28:0-33:1 -/
 @[discriminant isize]
-inductive rules.Binding where
-| Match : rules.Binding
-| DigestMismatch : rules.Binding
-| HeightOutOfRange : rules.Binding
-| EpochMismatch : Std.U64 → rules.Binding
+inductive rules.VerificationError (E : Type _) where
+| DigestMismatch : rules.VerificationError E
+| HeightOutOfRange : rules.VerificationError E
+| EpochMismatch : Std.U64 → rules.VerificationError E
+| Authentication : E → rules.VerificationError E
+
+/-- [tempo_verification_follower::formal::claims::binds_finality::{closure}::{closure}]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 30:20-30:47 -/
+@[reducible]
+def formal.claims.binds_finality.closure.closure := Bool
+
+/-- [tempo_verification_follower::formal::claims::binds_finality::{closure}]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 25:92-36:13 -/
+def formal.claims.binds_finality.closure :=
+  Option Bool × Std.U64 × Std.U64 × Bool
+
+/-- [tempo_verification_follower::formal::claims::finality_after_boundary::{closure}::{closure}]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 114:70-114:91 -/
+@[reducible]
+def formal.claims.finality_after_boundary.closure.closure := Bool
+
+/-- [tempo_verification_follower::formal::claims::finality_after_boundary::{closure}]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 113:85-118:13 -/
+def formal.claims.finality_after_boundary.closure :=
+  Option Bool × Std.U64 × Bool
 
 end tempo_verification_follower

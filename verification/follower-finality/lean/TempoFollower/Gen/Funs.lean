@@ -22,75 +22,131 @@ set_option maxRecDepth 2048
 
 namespace tempo_verification_follower
 
-/-- [tempo_verification_follower::rules::allows_fallback]:
-    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 28:0-30:1 -/
-def rules.allows_fallback
-  (certificate_epoch : Std.U64) (identity_from_epoch : Std.U64) :
-  RustM Bool
-  := do
-  ok (certificate_epoch >= identity_from_epoch)
-
-/-- [tempo_verification_follower::rules::bind_block]:
-    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 12:0-25:1 -/
-def rules.bind_block
+/-- [tempo_verification_follower::rules::authenticate_bound_block]:
+    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 36:0-56:1 -/
+def rules.authenticate_bound_block
+  {E : Type _} {T1 : Type _} (coreopsfunctionFnOnceT1TupleResultTupleEInst :
+  core.ops.function.FnOnce T1 Unit (core.result.Result Unit E))
   (digest_matches : Bool) (block_epoch : Option Std.U64)
-  (certificate_epoch : Std.U64) :
-  RustM rules.Binding
+  (certificate_epoch : Std.U64) (verify : T1) :
+  RustM (core.result.Result Unit (rules.VerificationError E))
   := do
   if digest_matches
   then
     match block_epoch with
-    | none => ok rules.Binding.HeightOutOfRange
+    | none =>
+      ok (core.result.Result.Err rules.VerificationError.HeightOutOfRange)
     | some epoch =>
-      if epoch = certificate_epoch
-      then ok rules.Binding.Match
-      else ok (rules.Binding.EpochMismatch epoch)
-  else ok rules.Binding.DigestMismatch
+      if epoch != certificate_epoch
+      then
+        ok (core.result.Result.Err (rules.VerificationError.EpochMismatch
+          epoch))
+      else
+        let r ←
+          coreopsfunctionFnOnceT1TupleResultTupleEInst.call_once verify ()
+        match r with
+        | core.result.Result.Ok _ => ok (core.result.Result.Ok ())
+        | core.result.Result.Err error =>
+          ok (core.result.Result.Err (rules.VerificationError.Authentication
+            error))
+  else ok (core.result.Result.Err rules.VerificationError.DigestMismatch)
 
-/-- [tempo_verification_follower::formal::environment::model::accept]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 13:0-35:1 -/
-def formal.environment.model.accept
-  (body_valid : Bool) (digest_matches : Bool) (block_epoch : Option Std.U64)
-  (certificate_epoch : Std.U64) (registered_signature_valid : Option Bool)
-  (fallback_from_epoch : Std.U64) (fallback_signature_valid : Bool) :
+/-- [tempo_verification_follower::rules::select_scheme]:
+    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 14:0-25:1 -/
+def rules.select_scheme
+  {S : Type _} {T1 : Type _} (coreopsfunctionFnOnceT1TupleSInst :
+  core.ops.function.FnOnce T1 Unit S) (registered : Option S)
+  (certificate_epoch : Std.U64) (fallback_from_epoch : Std.U64) (fallback : T1)
+  :
+  RustM (Option (S × Bool))
+  := do
+  match registered with
+  | none =>
+    if certificate_epoch >= fallback_from_epoch
+    then
+      let t ← coreopsfunctionFnOnceT1TupleSInst.call_once fallback ()
+      ok (some (t, true))
+    else ok none
+  | some scheme => ok (some (scheme, false))
+
+/-- [tempo_verification_follower::formal::claims::binds_finality::{closure}::{impl core::ops::function::FnOnce<(), bool> for tempo_verification_follower::formal::claims::binds_finality::{closure}::{closure}<'_0>}::call_once]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 30:20-30:47 -/
+def
+  formal.claims.binds_finality.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBool.call_once
+  (c : formal.claims.binds_finality.closure.closure) (_ : Unit) :
   RustM Bool
   := do
-  if body_valid
-  then
-    let b ← rules.bind_block digest_matches block_epoch certificate_epoch
-    match b with
-    | rules.Binding.Match =>
-      match registered_signature_valid with
-      | none =>
-        let b1 ← rules.allows_fallback certificate_epoch fallback_from_epoch
-        if b1
-        then ok fallback_signature_valid
-        else ok false
-      | some valid => ok valid
-    | rules.Binding.DigestMismatch => ok false
-    | rules.Binding.HeightOutOfRange => ok false
-    | rules.Binding.EpochMismatch _ => ok false
-  else ok false
+  ok c
+
+/-- Trait implementation: [tempo_verification_follower::formal::claims::binds_finality::{closure}::{impl core::ops::function::FnOnce<(), bool> for tempo_verification_follower::formal::claims::binds_finality::{closure}::{closure}<'_0>}]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 30:20-30:47 -/
+@[reducible]
+def
+  formal.claims.binds_finality.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBool
+  : core.ops.function.FnOnce formal.claims.binds_finality.closure.closure Unit
+  Bool := {
+  call_once :=
+    formal.claims.binds_finality.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBool.call_once
+}
+
+/-- [tempo_verification_follower::formal::claims::binds_finality::{impl core::ops::function::FnOnce<(), core::result::Result<(), ()>> for tempo_verification_follower::formal::claims::binds_finality::{closure}<'_0, '_1, '_2, '_3>}::call_once]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 25:92-36:13 -/
+def
+  formal.claims.binds_finality.closure.Insts.CoreOpsFunctionFnOnceTupleResultTupleTuple.call_once
+  (c : formal.claims.binds_finality.closure) (_ : Unit) :
+  RustM (core.result.Result Unit Unit)
+  := do
+  let (o, i, i1, b) := c
+  let selected ←
+    rules.select_scheme
+      formal.claims.binds_finality.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBool
+      o i i1 b
+  match selected with
+  | none => ok (core.result.Result.Err ())
+  | some p =>
+    let (b1, _) := p
+    if b1
+    then ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Err ())
+
+/-- Trait implementation: [tempo_verification_follower::formal::claims::binds_finality::{impl core::ops::function::FnOnce<(), core::result::Result<(), ()>> for tempo_verification_follower::formal::claims::binds_finality::{closure}<'_0, '_1, '_2, '_3>}]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 25:92-36:13 -/
+@[reducible]
+def
+  formal.claims.binds_finality.closure.Insts.CoreOpsFunctionFnOnceTupleResultTupleTuple
+  : core.ops.function.FnOnce formal.claims.binds_finality.closure Unit
+  (core.result.Result Unit Unit) := {
+  call_once :=
+    formal.claims.binds_finality.closure.Insts.CoreOpsFunctionFnOnceTupleResultTupleTuple.call_once
+}
 
 /-- [tempo_verification_follower::formal::claims::binds_finality]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 13:0-41:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 13:0-45:1 -/
 def formal.claims.binds_finality
   (input : formal.claims.inputs.BindsFinality) : RustM Bool := do
-  let b ←
-    formal.environment.model.accept input.body_valid input.digest_matches
-      input.block_epoch input.certificate_epoch
-      input.registered_signature_valid input.fallback_from_epoch
-      input.fallback_signature_valid
-  if b
+  if input.body_valid
   then
-    if input.body_valid
+    let r ←
+      rules.authenticate_bound_block
+        formal.claims.binds_finality.closure.Insts.CoreOpsFunctionFnOnceTupleResultTupleTuple
+        input.digest_matches input.block_epoch input.certificate_epoch
+        (input.registered_signature_valid, input.certificate_epoch,
+        input.fallback_from_epoch, input.fallback_signature_valid)
+    let b ←
+      match r with
+      | core.result.Result.Ok _ => ok true
+      | core.result.Result.Err _ => ok false
+    if b
     then
       if input.digest_matches
       then
         let b1 ←
           match input.block_epoch with
           | none => ok false
-          | some epoch => ok (epoch = input.certificate_epoch)
+          | some epoch =>
+            if epoch = input.certificate_epoch
+            then ok true
+            else ok false
         if b1
         then
           match input.registered_signature_valid with
@@ -101,23 +157,27 @@ def formal.claims.binds_finality
           | some valid => ok valid
         else ok false
       else ok false
-    else ok false
+    else ok true
   else ok true
 
-/-- [tempo_verification_follower::rules::binds_outcome]:
-    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 43:0-45:1 -/
-def rules.binds_outcome
-  (expected_epoch : Std.U64) (outcome_epoch : Std.U64) : RustM Bool := do
-  ok (expected_epoch = outcome_epoch)
+/-- [tempo_verification_follower::rules::boundary_scope]:
+    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 59:0-65:1 -/
+def rules.boundary_scope
+  (expected_epoch : Std.U64) (outcome_epoch : Std.U64) :
+  RustM (Option Std.U64)
+  := do
+  if expected_epoch = outcome_epoch
+  then ok (some outcome_epoch)
+  else ok none
 
 /-- [tempo_verification_follower::rules::is_epoch_end]:
-    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 38:0-40:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 9:0-11:1 -/
 def rules.is_epoch_end
   (height : Std.U64) (last_height : Std.U64) : RustM Bool := do
   ok (height = last_height)
 
 /-- [tempo_verification_follower::formal::environment::model::install_boundary]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 40:0-52:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 16:0-29:1 -/
 def formal.environment.model.install_boundary
   (accepted_tip : Bool) (bound_to_tip : Bool) (height : Std.U64)
   (epoch_end : Std.U64) (next_epoch : Std.U64) (outcome_epoch : Std.U64) :
@@ -129,13 +189,17 @@ def formal.environment.model.install_boundary
     then
       let b ← rules.is_epoch_end height epoch_end
       if b
-      then rules.binds_outcome next_epoch outcome_epoch
+      then
+        let o ← rules.boundary_scope next_epoch outcome_epoch
+        match o with
+        | none => ok false
+        | some _ => ok true
       else ok false
     else ok false
   else ok false
 
 /-- [tempo_verification_follower::formal::claims::binds_boundary]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 48:0-65:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 52:0-69:1 -/
 def formal.claims.binds_boundary
   (input : formal.claims.inputs.BindsBoundary) : RustM Bool := do
   let b ←
@@ -155,7 +219,7 @@ def formal.claims.binds_boundary
   ok (b = b1)
 
 /-- [tempo_verification_follower::rules::retain_scope]:
-    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 33:0-35:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 4:0-6:1 -/
 def rules.retain_scope
   (fallback : Bool) (epoch : Std.U64) (rotation_epoch : Std.U64) :
   RustM Bool
@@ -165,7 +229,7 @@ def rules.retain_scope
   else ok true
 
 /-- [tempo_verification_follower::formal::claims::retires_fallbacks]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 72:0-79:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 76:0-83:1 -/
 def formal.claims.retires_fallbacks
   (input : formal.claims.inputs.RetiresFallbacks) : RustM Bool := do
   let b ← rules.retain_scope input.fallback input.scope input.rotation
@@ -175,16 +239,78 @@ def formal.claims.retires_fallbacks
     else ok false
   ok (b != b1)
 
+/-- [tempo_verification_follower::rules::registered]:
+    Source: '../../crates/consensus/src/finalization_verifier/rules.rs', lines 68:0-73:1 -/
+def rules.registered
+  {K : Type _} (entry : Option (K × Bool)) : RustM (Option K) := do
+  match entry with
+  | none => ok none
+  | some p => let (key, b) := p
+              if b
+              then ok none
+              else ok (some key)
+
 /-- [tempo_verification_follower::formal::environment::model::{tempo_verification_follower::formal::environment::model::Boundary}::installs]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 67:4-76:5
+    Source: '../../crates/consensus/src/finalization_verifier/formal/environment/model.rs', lines 44:4-53:5
     Visibility: public -/
 def formal.environment.model.Boundary.installs
   (self : formal.environment.model.Boundary) : RustM Bool := do
   formal.environment.model.install_boundary self.tip_valid self.linked
     self.height self.epoch_end self.next_epoch self.outcome_epoch
 
+/-- [tempo_verification_follower::formal::claims::finality_after_boundary::{closure}::{impl core::ops::function::FnOnce<(), bool> for tempo_verification_follower::formal::claims::finality_after_boundary::{closure}::{closure}<'_0>}::call_once]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 114:70-114:91 -/
+def
+  formal.claims.finality_after_boundary.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBool.call_once
+  (c : formal.claims.finality_after_boundary.closure.closure) (_ : Unit) :
+  RustM Bool
+  := do
+  ok c
+
+/-- Trait implementation: [tempo_verification_follower::formal::claims::finality_after_boundary::{closure}::{impl core::ops::function::FnOnce<(), bool> for tempo_verification_follower::formal::claims::finality_after_boundary::{closure}::{closure}<'_0>}]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 114:70-114:91 -/
+@[reducible]
+def
+  formal.claims.finality_after_boundary.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBool
+  : core.ops.function.FnOnce
+  formal.claims.finality_after_boundary.closure.closure Unit Bool := {
+  call_once :=
+    formal.claims.finality_after_boundary.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBool.call_once
+}
+
+/-- [tempo_verification_follower::formal::claims::finality_after_boundary::{impl core::ops::function::FnOnce<(), core::result::Result<(), ()>> for tempo_verification_follower::formal::claims::finality_after_boundary::{closure}<'_0, '_1, '_2>}::call_once]:
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 113:85-118:13 -/
+def
+  formal.claims.finality_after_boundary.closure.Insts.CoreOpsFunctionFnOnceTupleResultTupleTuple.call_once
+  (c : formal.claims.finality_after_boundary.closure) (_ : Unit) :
+  RustM (core.result.Result Unit Unit)
+  := do
+  let (o, i, b) := c
+  let o1 ←
+    rules.select_scheme
+      formal.claims.finality_after_boundary.closure.closure.Insts.CoreOpsFunctionFnOnceTupleBool
+      o i 0#u64 b
+  match o1 with
+  | none => ok (core.result.Result.Err ())
+  | some p =>
+    let (b1, _) := p
+    if b1
+    then ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Err ())
+
+/-- Trait implementation: [tempo_verification_follower::formal::claims::finality_after_boundary::{impl core::ops::function::FnOnce<(), core::result::Result<(), ()>> for tempo_verification_follower::formal::claims::finality_after_boundary::{closure}<'_0, '_1, '_2>}]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 113:85-118:13 -/
+@[reducible]
+def
+  formal.claims.finality_after_boundary.closure.Insts.CoreOpsFunctionFnOnceTupleResultTupleTuple
+  : core.ops.function.FnOnce formal.claims.finality_after_boundary.closure Unit
+  (core.result.Result Unit Unit) := {
+  call_once :=
+    formal.claims.finality_after_boundary.closure.Insts.CoreOpsFunctionFnOnceTupleResultTupleTuple.call_once
+}
+
 /-- [tempo_verification_follower::formal::claims::finality_after_boundary]:
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 86:0-118:1 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 90:0-128:1 -/
 def formal.claims.finality_after_boundary
   (input : formal.claims.inputs.FinalityAfterBoundary) : RustM Bool := do
   let b ← formal.environment.model.Boundary.installs input.boundary
@@ -193,39 +319,54 @@ def formal.claims.finality_after_boundary
     if input.cert_epoch != input.boundary.next_epoch
     then ok true
     else
-      let registered ←
-        if input.cert_epoch = input.boundary.outcome_epoch
-        then ok (some input.boundary_key_valid)
-        else ok none
-      let b1 ←
-        formal.environment.model.accept input.body_valid input.digest_matches
-          input.block_epoch input.cert_epoch registered 0#u64
-          input.fallback_key_valid
-      if b1
-      then
-        if input.boundary.tip_valid
-        then
-          if input.boundary.linked
+      let o ←
+        rules.boundary_scope input.boundary.next_epoch
+          input.boundary.outcome_epoch
+      match o with
+      | none => ok false
+      | some scope =>
+        let registered ←
+          if input.cert_epoch = scope
+          then rules.registered (some (input.boundary_key_valid, false))
+          else ok none
+        let accepted ←
+          if input.body_valid
           then
-            if input.body_valid
+            do
+            let r ←
+              rules.authenticate_bound_block
+                formal.claims.finality_after_boundary.closure.Insts.CoreOpsFunctionFnOnceTupleResultTupleTuple
+                input.digest_matches input.block_epoch input.cert_epoch
+                (registered, input.cert_epoch, input.fallback_key_valid)
+            match r with
+            | core.result.Result.Ok _ => ok true
+            | core.result.Result.Err _ => ok false
+          else ok false
+        if accepted
+        then
+          if input.boundary.tip_valid
+          then
+            if input.boundary.linked
             then
-              if input.digest_matches
+              if input.body_valid
               then
-                let b2 ←
-                  match input.block_epoch with
-                  | none => ok false
-                  | some epoch =>
-                    if epoch = input.cert_epoch
-                    then ok true
-                    else ok false
-                if b2
-                then ok input.boundary_key_valid
+                if input.digest_matches
+                then
+                  let b1 ←
+                    match input.block_epoch with
+                    | none => ok false
+                    | some epoch =>
+                      if epoch = input.cert_epoch
+                      then ok true
+                      else ok false
+                  if b1
+                  then ok input.boundary_key_valid
+                  else ok false
                 else ok false
               else ok false
             else ok false
           else ok false
-        else ok false
-      else ok true
+        else ok true
   else ok true
 
 end tempo_verification_follower
