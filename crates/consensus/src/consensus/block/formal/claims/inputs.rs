@@ -1,15 +1,15 @@
 //! Owned inputs quantified over by the claims.
 
-use super::super::environment::{commonware::Annotation, model};
+use super::super::environment::{
+    commonware::{Annotation, Commitment},
+    model,
+};
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct DeliveredExecutionAgrees {
     pub(crate) a: model::Response,
     pub(crate) b: model::Response,
-    pub(crate) digest: u64,
-    pub(crate) root: u64,
-    pub(crate) context: u64,
-    pub(crate) config: u64,
+    pub(crate) commitment: Commitment,
     pub(crate) a_annotation: Annotation,
     pub(crate) b_annotation: Annotation,
 }
@@ -18,10 +18,7 @@ pub struct DeliveredExecutionAgrees {
 pub struct CheckedWireAgrees {
     pub(crate) a: model::Response,
     pub(crate) b: model::Response,
-    pub(crate) digest: u64,
-    pub(crate) root: u64,
-    pub(crate) context: u64,
-    pub(crate) config: u64,
+    pub(crate) commitment: Commitment,
 }
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]

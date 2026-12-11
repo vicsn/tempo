@@ -30,39 +30,41 @@ structure formal.environment.model.Response where
   config : Std.U64
 
 /-- [tempo_verification_recovery::formal::environment::commonware::Annotation]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 28:0-32:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 29:0-33:1 -/
 @[discriminant isize]
 inductive formal.environment.commonware.Annotation where
 | Untrusted : formal.environment.commonware.Annotation
 | Certified : formal.environment.commonware.Annotation
 | Finalized : Unit → formal.environment.commonware.Annotation
 
+/-- [tempo_verification_recovery::formal::environment::commonware::Commitment]
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 13:0-18:1 -/
+structure formal.environment.commonware.Commitment where
+  block : Std.U64
+  root : Std.U64
+  context : Std.U64
+  config : Std.U64
+
 /-- [tempo_verification_recovery::formal::claims::inputs::DeliveredExecutionAgrees]
-    Source: '../../crates/consensus/src/consensus/block/formal/claims/inputs.rs', lines 6:0-15:1
+    Source: '../../crates/consensus/src/consensus/block/formal/claims/inputs.rs', lines 9:0-15:1
     Visibility: public -/
 structure formal.claims.inputs.DeliveredExecutionAgrees where
   a : formal.environment.model.Response
   b : formal.environment.model.Response
-  digest : Std.U64
-  root : Std.U64
-  context : Std.U64
-  config : Std.U64
+  commitment : formal.environment.commonware.Commitment
   a_annotation : formal.environment.commonware.Annotation
   b_annotation : formal.environment.commonware.Annotation
 
 /-- [tempo_verification_recovery::formal::claims::inputs::CheckedWireAgrees]
-    Source: '../../crates/consensus/src/consensus/block/formal/claims/inputs.rs', lines 18:0-25:1
+    Source: '../../crates/consensus/src/consensus/block/formal/claims/inputs.rs', lines 18:0-22:1
     Visibility: public -/
 structure formal.claims.inputs.CheckedWireAgrees where
   a : formal.environment.model.Response
   b : formal.environment.model.Response
-  digest : Std.U64
-  root : Std.U64
-  context : Std.U64
-  config : Std.U64
+  commitment : formal.environment.commonware.Commitment
 
 /-- [tempo_verification_recovery::formal::claims::inputs::DecodedWireIsRetained]
-    Source: '../../crates/consensus/src/consensus/block/formal/claims/inputs.rs', lines 28:0-31:1
+    Source: '../../crates/consensus/src/consensus/block/formal/claims/inputs.rs', lines 25:0-28:1
     Visibility: public -/
 structure formal.claims.inputs.DecodedWireIsRetained where
   unread : Std.Usize
@@ -72,26 +74,18 @@ structure formal.claims.inputs.DecodedWireIsRetained where
     Source: '../../crates/consensus/src/consensus/block/formal/environment/model.rs', lines 27:0-32:1 -/
 structure formal.environment.model.Identity (Self : Type _) where
   digest : Self → Std.U64 → RustM Std.U64
-  root : Self → Std.U64 → RustM Std.U64
+  root : Self → Std.U64 → Std.U64 → RustM Std.U64
 
 /-- [tempo_verification_recovery::formal::environment::commonware::DecodeError]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 34:0-38:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 35:0-39:1 -/
 @[discriminant isize]
 inductive formal.environment.commonware.DecodeError where
 | Config : formal.environment.commonware.DecodeError
 | Digest : formal.environment.commonware.DecodeError
 | Commitment : formal.environment.commonware.DecodeError
 
-/-- [tempo_verification_recovery::formal::environment::commonware::Commitment]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 12:0-17:1 -/
-structure formal.environment.commonware.Commitment where
-  block : Std.U64
-  root : Std.U64
-  context : Std.U64
-  config : Std.U64
-
 /-- [tempo_verification_recovery::formal::environment::commonware::ExpectedCommitment]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 20:0-23:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 21:0-24:1 -/
 @[discriminant isize]
 inductive formal.environment.commonware.ExpectedCommitment where
 | Trusted :

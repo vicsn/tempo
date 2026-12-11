@@ -22,7 +22,10 @@
 
 ## Environment assumptions
 
-Each response carries independently decoded execution identity, wire identity, context digest and configuration. Both admission branches check the execution digest, configuration and reconstructed commitment. A local certified or finalized subscriber permits root reuse. Otherwise Commonware recomputes the root under the selected configuration. Successful re-encoding is an input to the root operation. The native Tempo regression `recovery_preserves_execution_identity` exercises both paths through Commonware's `Coding::decode_block` using bare and string-wrapped spellings of a typed envelope.
+Each response carries independently decoded execution identity, wire identity, context digest and configuration. Both admission branches check the execution digest, configuration and reconstructed commitment. A local certified or finalized subscriber permits root reuse. Otherwise Commonware recomputes the root under the selected configuration. The
+checked-wire claim calls that admission mode directly and compares root
+operations on the exact re-encoded payloads under the same configuration.
+Successful re-encoding is an input to the root operation. The native Tempo regression `recovery_preserves_execution_identity` exercises both paths through Commonware's `Coding::decode_block` using bare and string-wrapped spellings of a typed envelope.
 
 ## What is not proved
 

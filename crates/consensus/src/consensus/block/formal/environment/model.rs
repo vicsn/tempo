@@ -12,7 +12,7 @@
 //!   "Root checked" records the former case. The model does not establish the integrity of shard
 //!   decoding or certify any commitment itself.
 
-use super::commonware::{Annotation, Commitment, expected_commitment, from_decoded};
+use super::commonware::{ExpectedCommitment, from_decoded};
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[derive(Clone, Copy)]
@@ -27,19 +27,16 @@ pub(crate) struct Response {
 pub(crate) trait Identity {
     fn digest(&self, execution: u64) -> u64;
 
-    /// The root under the selected commitment's fixed coding configuration.
-    fn root(&self, wire: u64) -> u64;
+    /// The coding root of the exact candidate encoding under the selected configuration.
+    fn root(&self, config: u64, wire: u64) -> u64;
 }
 
-/// A trusted annotation represents a local witness to the actor's existential
-/// subscriber check. Untrusted represents the absence of such a witness.
+/// Apply the same admission check to either commitment mode.
 pub(crate) fn accepts_whole<T: Identity>(
     identity: &T,
     response: &Response,
-    commitment: Commitment,
-    annotation: Annotation,
+    expected: ExpectedCommitment,
 ) -> bool {
-    let expected = expected_commitment(annotation, commitment);
     matches!(
         from_decoded(identity, response, response.config, expected),
         Ok(())

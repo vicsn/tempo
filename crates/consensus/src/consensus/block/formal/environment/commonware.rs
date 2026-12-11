@@ -8,6 +8,7 @@ mod decisions;
 pub(crate) use decisions::{expected_commitment, from_decoded};
 
 /// Field equality stands for the canonical packed commitment's byte equality.
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Commitment {
     pub(crate) block: u64,

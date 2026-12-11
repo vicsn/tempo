@@ -41,19 +41,19 @@ def formal.claims.terms.execution_collision
     Source: '../../crates/consensus/src/consensus/block/formal/claims/terms.rs', lines 9:0-11:1 -/
 def formal.claims.terms.wire_collision
   {T : Type _} (environmentmodelIdentityInst :
-  formal.environment.model.Identity T) (identity : T) (a : Std.U64)
-  (b : Std.U64) :
+  formal.environment.model.Identity T) (identity : T) (config : Std.U64)
+  (a : Std.U64) (b : Std.U64) :
   RustM Bool
   := do
   if a != b
   then
-    let i ← environmentmodelIdentityInst.root identity a
-    let i1 ← environmentmodelIdentityInst.root identity b
+    let i ← environmentmodelIdentityInst.root identity config a
+    let i1 ← environmentmodelIdentityInst.root identity config b
     ok (i = i1)
   else ok false
 
 /-- [tempo_verification_recovery::formal::environment::commonware::{impl core::cmp::PartialEq<tempo_verification_recovery::formal::environment::commonware::Commitment> for tempo_verification_recovery::formal::environment::commonware::Commitment}::eq]:
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 11:22-11:31
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 12:22-12:31
     Visibility: public -/
 def
   formal.environment.commonware.Commitment.Insts.CoreCmpPartialEqCommitment.eq
@@ -72,7 +72,7 @@ def
   else ok false
 
 /-- Trait implementation: [tempo_verification_recovery::formal::environment::commonware::{impl core::cmp::PartialEq<tempo_verification_recovery::formal::environment::commonware::Commitment> for tempo_verification_recovery::formal::environment::commonware::Commitment}]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 11:22-11:31 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 12:22-12:31 -/
 @[reducible]
 impl_def
   formal.environment.commonware.Commitment.Insts.CoreCmpPartialEqCommitment :
@@ -114,7 +114,7 @@ def formal.environment.commonware.decisions.from_decoded
         | formal.environment.commonware.ExpectedCommitment.Trusted _ =>
           ok commitment.root
         | formal.environment.commonware.ExpectedCommitment.Untrusted _ =>
-          modelIdentityInst.root identity inner.wire
+          modelIdentityInst.root identity config inner.wire
       let b ←
         core.cmp.PartialEq.ne.trait_default
           formal.environment.commonware.Commitment.Insts.CoreCmpPartialEqCommitment
@@ -125,6 +125,21 @@ def formal.environment.commonware.decisions.from_decoded
         ok (core.result.Result.Err
           formal.environment.commonware.DecodeError.Commitment)
       else ok (core.result.Result.Ok ())
+
+/-- [tempo_verification_recovery::formal::environment::model::accepts_whole]:
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/model.rs', lines 35:0-44:1 -/
+def formal.environment.model.accepts_whole
+  {T : Type _} (IdentityInst : formal.environment.model.Identity T)
+  (identity : T) (response : formal.environment.model.Response)
+  (expected : formal.environment.commonware.ExpectedCommitment) :
+  RustM Bool
+  := do
+  let r ←
+    formal.environment.commonware.decisions.from_decoded IdentityInst identity
+      response response.config expected
+  match r with
+  | core.result.Result.Ok _ => ok true
+  | core.result.Result.Err _ => ok false
 
 /-- [tempo_verification_recovery::formal::environment::commonware::decisions::authenticates_commitment]:
     Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware/decisions.rs', lines 5:0-10:1 -/
@@ -149,53 +164,28 @@ def formal.environment.commonware.decisions.expected_commitment
   else
     ok (formal.environment.commonware.ExpectedCommitment.Untrusted commitment)
 
-/-- [tempo_verification_recovery::formal::environment::model::accepts_whole]:
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/model.rs', lines 36:0-47:1 -/
-def formal.environment.model.accepts_whole
-  {T : Type _} (IdentityInst : formal.environment.model.Identity T)
-  (identity : T) (response : formal.environment.model.Response)
-  (commitment : formal.environment.commonware.Commitment)
-  (annotation : formal.environment.commonware.Annotation) :
-  RustM Bool
-  := do
-  let expected ←
-    formal.environment.commonware.decisions.expected_commitment annotation
-      commitment
-  let r ←
-    formal.environment.commonware.decisions.from_decoded IdentityInst identity
-      response response.config expected
-  match r with
-  | core.result.Result.Ok _ => ok true
-  | core.result.Result.Err _ => ok false
-
 /-- [tempo_verification_recovery::formal::claims::delivered_execution_agrees]:
-    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 21:0-47:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 21:0-38:1 -/
 def formal.claims.delivered_execution_agrees
   {T : Type _} (environmentmodelIdentityInst :
   formal.environment.model.Identity T) (identity : T)
   (input : formal.claims.inputs.DeliveredExecutionAgrees) :
   RustM Bool
   := do
+  let ec ←
+    formal.environment.commonware.decisions.expected_commitment
+      input.a_annotation input.commitment
   let b ←
     formal.environment.model.accepts_whole environmentmodelIdentityInst
-      identity input.a
-      {
-        block := input.digest,
-        root := input.root,
-        context := input.context,
-        config := input.config
-      } input.a_annotation
+      identity input.a ec
   if b
   then
+    let ec1 ←
+      formal.environment.commonware.decisions.expected_commitment
+        input.b_annotation input.commitment
     let b1 ←
       formal.environment.model.accepts_whole environmentmodelIdentityInst
-        identity input.b
-        {
-          block := input.digest,
-          root := input.root,
-          context := input.context,
-          config := input.config
-        } input.b_annotation
+        identity input.b ec1
     if b1
     then
       if input.a.execution = input.b.execution
@@ -207,7 +197,7 @@ def formal.claims.delivered_execution_agrees
   else ok true
 
 /-- [tempo_verification_recovery::formal::claims::checked_wire_agrees]:
-    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 53:0-77:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 44:0-58:1 -/
 def formal.claims.checked_wire_agrees
   {T : Type _} (environmentmodelIdentityInst :
   formal.environment.model.Identity T) (identity : T)
@@ -217,30 +207,22 @@ def formal.claims.checked_wire_agrees
   let b ←
     formal.environment.model.accepts_whole environmentmodelIdentityInst
       identity input.a
-      {
-        block := input.digest,
-        root := input.root,
-        context := input.context,
-        config := input.config
-      } formal.environment.commonware.Annotation.Untrusted
+      (formal.environment.commonware.ExpectedCommitment.Untrusted
+      input.commitment)
   if b
   then
     let b1 ←
       formal.environment.model.accepts_whole environmentmodelIdentityInst
         identity input.b
-        {
-          block := input.digest,
-          root := input.root,
-          context := input.context,
-          config := input.config
-        } formal.environment.commonware.Annotation.Untrusted
+        (formal.environment.commonware.ExpectedCommitment.Untrusted
+        input.commitment)
     if b1
     then
       if input.a.wire = input.b.wire
       then ok true
       else
         formal.claims.terms.wire_collision environmentmodelIdentityInst
-          identity input.a.wire input.b.wire
+          identity input.commitment.config input.a.wire input.b.wire
     else ok true
   else ok true
 
@@ -253,7 +235,7 @@ def recovery.retain_wire
   else ok none
 
 /-- [tempo_verification_recovery::formal::claims::decoded_wire_is_retained]:
-    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 83:0-89:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/claims.rs', lines 64:0-70:1 -/
 def formal.claims.decoded_wire_is_retained
   (input : formal.claims.inputs.DecodedWireIsRetained) : RustM Bool := do
   let o ← recovery.retain_wire input.unread input.received
@@ -265,7 +247,7 @@ def formal.claims.decoded_wire_is_retained
     else ok false
 
 /-- [tempo_verification_recovery::formal::environment::commonware::{impl core::clone::Clone for tempo_verification_recovery::formal::environment::commonware::Commitment}::clone]:
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 11:9-11:14
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 12:9-12:14
     Visibility: public -/
 def formal.environment.commonware.Commitment.Insts.CoreCloneClone.clone
   (self : formal.environment.commonware.Commitment) :
@@ -274,7 +256,7 @@ def formal.environment.commonware.Commitment.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [tempo_verification_recovery::formal::environment::commonware::{impl core::clone::Clone for tempo_verification_recovery::formal::environment::commonware::Commitment}]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 11:9-11:14 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 12:9-12:14 -/
 @[reducible]
 def formal.environment.commonware.Commitment.Insts.CoreCloneClone :
   core.clone.Clone formal.environment.commonware.Commitment := {
@@ -282,7 +264,7 @@ def formal.environment.commonware.Commitment.Insts.CoreCloneClone :
 }
 
 /-- Trait implementation: [tempo_verification_recovery::formal::environment::commonware::{impl core::marker::Copy for tempo_verification_recovery::formal::environment::commonware::Commitment}]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 11:16-11:20 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 12:16-12:20 -/
 @[reducible]
 def formal.environment.commonware.Commitment.Insts.CoreMarkerCopy :
   core.marker.Copy formal.environment.commonware.Commitment := {
@@ -290,7 +272,7 @@ def formal.environment.commonware.Commitment.Insts.CoreMarkerCopy :
 }
 
 /-- Trait implementation: [tempo_verification_recovery::formal::environment::commonware::{impl core::marker::StructuralPartialEq for tempo_verification_recovery::formal::environment::commonware::Commitment}]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 11:22-11:31 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 12:22-12:31 -/
 @[reducible]
 def
   formal.environment.commonware.Commitment.Insts.CoreMarkerStructuralPartialEq
@@ -299,7 +281,7 @@ def
 }
 
 /-- [tempo_verification_recovery::formal::environment::commonware::{impl core::clone::Clone for tempo_verification_recovery::formal::environment::commonware::ExpectedCommitment}::clone]:
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 19:9-19:14
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 20:9-20:14
     Visibility: public -/
 def formal.environment.commonware.ExpectedCommitment.Insts.CoreCloneClone.clone
   (self : formal.environment.commonware.ExpectedCommitment) :
@@ -308,7 +290,7 @@ def formal.environment.commonware.ExpectedCommitment.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [tempo_verification_recovery::formal::environment::commonware::{impl core::clone::Clone for tempo_verification_recovery::formal::environment::commonware::ExpectedCommitment}]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 19:9-19:14 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 20:9-20:14 -/
 @[reducible]
 def formal.environment.commonware.ExpectedCommitment.Insts.CoreCloneClone :
   core.clone.Clone formal.environment.commonware.ExpectedCommitment := {
@@ -317,7 +299,7 @@ def formal.environment.commonware.ExpectedCommitment.Insts.CoreCloneClone :
 }
 
 /-- Trait implementation: [tempo_verification_recovery::formal::environment::commonware::{impl core::marker::Copy for tempo_verification_recovery::formal::environment::commonware::ExpectedCommitment}]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 19:16-19:20 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 20:16-20:20 -/
 @[reducible]
 def formal.environment.commonware.ExpectedCommitment.Insts.CoreMarkerCopy :
   core.marker.Copy formal.environment.commonware.ExpectedCommitment := {
@@ -326,7 +308,7 @@ def formal.environment.commonware.ExpectedCommitment.Insts.CoreMarkerCopy :
 }
 
 /-- [tempo_verification_recovery::formal::environment::commonware::{impl core::clone::Clone for tempo_verification_recovery::formal::environment::commonware::Annotation}::clone]:
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 26:9-26:14
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 27:9-27:14
     Visibility: public -/
 def formal.environment.commonware.Annotation.Insts.CoreCloneClone.clone
   (self : formal.environment.commonware.Annotation) :
@@ -335,7 +317,7 @@ def formal.environment.commonware.Annotation.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [tempo_verification_recovery::formal::environment::commonware::{impl core::clone::Clone for tempo_verification_recovery::formal::environment::commonware::Annotation}]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 26:9-26:14 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 27:9-27:14 -/
 @[reducible]
 def formal.environment.commonware.Annotation.Insts.CoreCloneClone :
   core.clone.Clone formal.environment.commonware.Annotation := {
@@ -343,7 +325,7 @@ def formal.environment.commonware.Annotation.Insts.CoreCloneClone :
 }
 
 /-- Trait implementation: [tempo_verification_recovery::formal::environment::commonware::{impl core::marker::Copy for tempo_verification_recovery::formal::environment::commonware::Annotation}]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 26:16-26:20 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 27:16-27:20 -/
 @[reducible]
 def formal.environment.commonware.Annotation.Insts.CoreMarkerCopy :
   core.marker.Copy formal.environment.commonware.Annotation := {

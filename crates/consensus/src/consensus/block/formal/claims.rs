@@ -9,7 +9,7 @@ use terms::{execution_collision, wire_collision};
 use super::{
     super::recovery::retain_wire,
     environment::{
-        commonware::{Annotation, Commitment},
+        commonware::{ExpectedCommitment, expected_commitment},
         model::{Identity, accepts_whole},
     },
 };
@@ -17,7 +17,7 @@ use super::{
 /// **Delivered execution identity.** (Safety.) Two accepted whole blocks under the same
 /// commitment agree on the execution block unless they exhibit a collision in execution identity.
 /// This also applies when either response reused a certified root.
-/// Depends 100% on trusted code (statement 31%, assumptions 13%, plumbing 56%) of 96 lines.
+/// Depends 100% on trusted code (statement 25%, assumptions 12%, plumbing 63%) of 85 lines.
 pub(crate) fn delivered_execution_agrees<T: Identity>(
     identity: &T,
     input: &inputs::DeliveredExecutionAgrees,
@@ -25,21 +25,12 @@ pub(crate) fn delivered_execution_agrees<T: Identity>(
     let inputs::DeliveredExecutionAgrees {
         ref a,
         ref b,
-        digest,
-        root,
-        context,
-        config,
+        commitment,
         a_annotation,
         b_annotation,
     } = *input;
-    let commitment = Commitment {
-        block: digest,
-        root,
-        context,
-        config,
-    };
-    if !accepts_whole(identity, a, commitment, a_annotation)
-        || !accepts_whole(identity, b, commitment, b_annotation)
+    if !accepts_whole(identity, a, expected_commitment(a_annotation, commitment))
+        || !accepts_whole(identity, b, expected_commitment(b_annotation, commitment))
     {
         return true;
     }
@@ -49,7 +40,7 @@ pub(crate) fn delivered_execution_agrees<T: Identity>(
 /// **Checked wire identity.** (Safety.) Given two independently checked whole-block responses
 /// to one commitment, different payloads exhibit a collision in the coding root under the
 /// commitment's configuration.
-/// Depends 100% on trusted code (statement 30%, assumptions 13%, plumbing 57%) of 94 lines.
+/// Depends 100% on trusted code (statement 28%, assumptions 15%, plumbing 57%) of 65 lines.
 pub(crate) fn checked_wire_agrees<T: Identity>(
     identity: &T,
     input: &inputs::CheckedWireAgrees,
@@ -57,23 +48,13 @@ pub(crate) fn checked_wire_agrees<T: Identity>(
     let inputs::CheckedWireAgrees {
         ref a,
         ref b,
-        digest,
-        root,
-        context,
-        config,
+        commitment,
     } = *input;
-    let commitment = Commitment {
-        block: digest,
-        root,
-        context,
-        config,
-    };
-    if !accepts_whole(identity, a, commitment, Annotation::Untrusted {})
-        || !accepts_whole(identity, b, commitment, Annotation::Untrusted {})
-    {
+    let expected = ExpectedCommitment::Untrusted(commitment);
+    if !accepts_whole(identity, a, expected) || !accepts_whole(identity, b, expected) {
         return true;
     }
-    a.wire == b.wire || wire_collision(identity, a.wire, b.wire)
+    a.wire == b.wire || wire_collision(identity, commitment.config, a.wire, b.wire)
 }
 
 /// **Decoded bytes preserve their provenance.** (Safety and liveness.) After an exact decode,

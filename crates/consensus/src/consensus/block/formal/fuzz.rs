@@ -29,7 +29,7 @@ impl model::Identity for Environment {
         execution
     }
 
-    fn root(&self, wire: u64) -> u64 {
+    fn root(&self, _config: u64, wire: u64) -> u64 {
         wire
     }
 }

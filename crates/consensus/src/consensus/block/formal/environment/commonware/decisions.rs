@@ -42,7 +42,7 @@ pub(crate) fn from_decoded<T: Identity>(
     // Reuse the expected root for a trusted commitment.
     let root = match expected {
         ExpectedCommitment::Trusted(_) => commitment.root,
-        ExpectedCommitment::Untrusted(_) => identity.root(inner.wire),
+        ExpectedCommitment::Untrusted(_) => identity.root(config, inner.wire),
     };
 
     // Binds the components not checked above, which are the root and the context digest.

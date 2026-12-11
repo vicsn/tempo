@@ -1,7 +1,7 @@
 use super::{
     claims::{inputs::*, *},
     environment::{
-        commonware::{Annotation, Commitment},
+        commonware::{Annotation, Commitment, expected_commitment},
         model::{Identity, Response, accepts_whole},
     },
 };
@@ -13,7 +13,7 @@ impl Identity for Example {
         execution
     }
 
-    fn root(&self, wire: u64) -> u64 {
+    fn root(&self, _config: u64, wire: u64) -> u64 {
         wire
     }
 }
@@ -40,56 +40,41 @@ fn certified_root_can_be_reused_for_a_distinct_payload() {
     assert!(accepts_whole(
         &Example,
         &a,
-        commitment,
-        Annotation::Untrusted {}
+        expected_commitment(Annotation::Untrusted {}, commitment)
     ));
     assert!(accepts_whole(
         &Example,
         &b,
-        commitment,
-        Annotation::Certified {}
+        expected_commitment(Annotation::Certified {}, commitment)
     ));
     assert!(!accepts_whole(
         &Example,
         &b,
-        commitment,
-        Annotation::Untrusted {}
+        expected_commitment(Annotation::Untrusted {}, commitment)
     ));
     assert!(!accepts_whole(
         &Example,
         &Response { context: 0, ..b },
-        commitment,
-        Annotation::Finalized(())
+        expected_commitment(Annotation::Finalized(()), commitment)
     ));
     assert!(!accepts_whole(
         &Example,
         &Response { config: 0, ..b },
-        commitment,
-        Annotation::Finalized(())
+        expected_commitment(Annotation::Finalized(()), commitment)
     ));
     assert!(delivered_execution_agrees(
         &Example,
         &DeliveredExecutionAgrees {
             a,
             b,
-            digest: 1,
-            root: 3,
-            context: 2,
-            config: 4,
+            commitment,
             a_annotation: Annotation::Untrusted {},
             b_annotation: Annotation::Certified {}
         }
     ));
     assert!(checked_wire_agrees(
         &Example,
-        &CheckedWireAgrees {
-            a,
-            b,
-            digest: 1,
-            root: 3,
-            context: 2,
-            config: 4
-        }
+        &CheckedWireAgrees { a, b, commitment }
     ));
 }
 
