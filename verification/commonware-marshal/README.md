@@ -32,3 +32,19 @@ execution nor the code that produces and preserves observations at these boundar
 The claims assume certificate attribution and authentication, hash and coding
 operations, and the correspondence from a real callback or decode to the projected
 inputs where applicable.
+
+## Direct extraction of the release
+
+Charon and Aeneas can translate the locked release's
+`is_valid_reproposal_at_verify`, `is_inferred_reproposal_at_certify`, and
+`types::coding::Commitment::eq` directly. The re-proposal functions still take
+the result of `Epocher::last` through the extracted trait. The comparator checks
+the 100 stored bytes. Relating those bytes to the four typed fields requires
+the constructor and decoder invariants.
+
+Direct extraction of `validate_proposal`, `validate_block`, and
+`CommitmentRecord::is_assigned_shard_ready` reaches dependencies using a dynamic
+trait in `commonware_codec::Error` and generic associated types in
+`commonware_parallel::Strategy`. The extractor reports unsupported coroutines
+for `CodedBlock::from_decoded` and `Actor::handle_deliver`. The claims checked
+by this repository continue to use the source-checked projections above.
