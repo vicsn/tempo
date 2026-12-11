@@ -163,6 +163,7 @@ fn independently_observed_acknowledgement_logs_share_a_prefix() {
             &input.right_consensus.entries,
         )
     };
+    assert!(input.left.len() < input.right.len());
     assert!(authenticated(&input));
     assert!(output::bound_log(
         &Chain,
@@ -218,6 +219,29 @@ fn independently_observed_acknowledgement_logs_share_a_prefix() {
     input.right_consensus.entries[0].payload = 42;
     assert!(!authenticated(&input));
     input.right_consensus.entries[0].payload = 7;
+    // Exchange the observers, including their authenticated receipt evidence.
+    std::mem::swap(&mut input.left, &mut input.right);
+    std::mem::swap(&mut input.left_consensus, &mut input.right_consensus);
+    for row in &mut input.rows {
+        std::mem::swap(&mut row.left, &mut row.right);
+        std::mem::swap(&mut row.left_decided_at, &mut row.right_decided_at);
+        for voter in &mut row.voters {
+            std::mem::swap(&mut voter.notarize.left, &mut voter.notarize.right);
+            std::mem::swap(&mut voter.decision.left, &mut voter.decision.right);
+        }
+    }
+    assert!(input.left.len() > input.right.len());
+    assert!(authenticated(&input));
+    assert!(output::bound_log(
+        &Chain,
+        input.execution_floor,
+        input.left_consensus.at,
+        &input.left,
+        &input.left_consensus.entries,
+    ));
+    assert!(right_bound(&input));
+    assert!(claims::authenticated_acknowledgements_agree(&Chain, &input));
+
     input.left.clear();
     input.left_consensus.entries.clear();
     input.left_consensus.at = 0;

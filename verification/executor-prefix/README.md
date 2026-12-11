@@ -27,7 +27,12 @@ calls `drain_prefix` with the returned endpoint and the pending map.
 
 The authenticated claim compares ordered execution block identities at two
 independent observations. Chan and Pass state their consistency theorem for
-transaction sequences linearized from finalized blocks.
+transaction sequences linearized from finalized blocks. The Lean corollary
+`projected_acknowledgements_agree` proves that applying the same deterministic
+list-valued projection to each execution block identity and concatenating the
+results preserves prefix consistency. Connecting that projection to Tempo
+transaction decoding, and proving that a live actor's own outputs only grow
+over time, require separate arguments.
 [Simplex Consensus, Theorem 3.1](https://eprint.iacr.org/2023/463.pdf#page=14)
 
 ## Environment contracts

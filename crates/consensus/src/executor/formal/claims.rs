@@ -70,7 +70,9 @@ pub fn acknowledged_prefix_agreement<T: Chain>(
 /// own observation times, each recorded hash needs its own first successful release
 /// by that observation and ancestry evidence for the corresponding consensus block.
 /// The shorter log equals the prefix of the longer log, including empty logs.
-/// This covers block identities in one ordinary rotating epoch. Upstream obligations
+/// This pairwise result covers block identities in one ordinary rotating epoch.
+/// Showing that one actor's outputs grow over time requires a separate temporal
+/// invariant. Upstream obligations
 /// include cryptographic attribution, causal receipt and release timestamps, the
 /// mapping from the shared consensus floor to the execution floor, the projection
 /// of live Marshal and executor events (including across epochs and recovery),

@@ -464,7 +464,7 @@ def formal.environment.model.delivery.admitted
     transcript.committee rows transcript.floor transcript.payload left right
 
 /-- [tempo_verification_executor::formal::claims::authenticated_acknowledgements_agree]:
-    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 80:0-102:1
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 82:0-104:1
     Visibility: public -/
 def formal.claims.authenticated_acknowledgements_agree
   {T : Type _} (environmentmodelChainInst : formal.environment.model.Chain T)

@@ -162,6 +162,103 @@ private theorem bound_log_spec {T : Type _} (C : Chain T) (c : T) (floor observe
       fun yes => ⟨size, fun j e b l r => valid yes j e b (by simp) l r⟩⟩
   · exact ⟨false, by simp [output.bound_log, size], by simp⟩
 
+private theorem admitted_logs_agree {T : Type _} (C : Chain T) (c : T)
+    (input : formal.claims.inputs.AuthenticatedAcknowledgementsAgree)
+    (proj : ∀ (c : T) a, ∃ h, C.project c a = ok h)
+    (anc : ∀ (c : T) d h, ∃ a, C.ancestor c d h = ok a)
+    (ran : delivery.admitted input.transcript input.rows.deref input.left_consensus input.right_consensus = ok true)
+    (leftAccepted : output.bound_log C c input.execution_floor input.left_consensus.«at»
+      input.left.deref input.left_consensus.entries.deref = ok true)
+    (rightAccepted : output.bound_log C c input.execution_floor input.right_consensus.«at»
+      input.right.deref input.right_consensus.entries.deref = ok true)
+    (index : Usize) (l r : output.AcknowledgedBlock)
+    (leftRead : input.left.deref.index_usize index = ok l)
+    (rightRead : input.right.deref.index_usize index = ok r) :
+    l.height = r.height ∧ l.responses.disk_hash = r.responses.disk_hash := by
+  unfold delivery.admitted at ran
+  obtain ⟨_, leftRan, validLeft⟩ := bound_log_spec C c input.execution_floor input.left_consensus.«at»
+    input.left.deref input.left_consensus.entries.deref proj anc
+  obtain ⟨_, rightRan, validRight⟩ := bound_log_spec C c input.execution_floor input.right_consensus.«at»
+    input.right.deref input.right_consensus.entries.deref proj anc
+  obtain ⟨leftSize, leftSound⟩ := validLeft (Result.ok_injective (leftRan.symm.trans leftAccepted))
+  obtain ⟨rightSize, rightSound⟩ := validRight (Result.ok_injective (rightRan.symm.trans rightAccepted))
+  have leftBound : index.val < input.left_consensus.entries.deref.length := by
+    rw [← leftSize]
+    exact index_bound _ _ _ leftRead
+  have rightBound : index.val < input.right_consensus.entries.deref.length := by
+    rw [← rightSize]
+    exact index_bound _ _ _ rightRead
+  obtain ⟨lb, readLeft, leftElem⟩ := output
+    (Slice.index_usize_spec input.left_consensus.entries.deref index leftBound)
+  obtain ⟨rb, readRight, rightElem⟩ := output
+    (Slice.index_usize_spec input.right_consensus.entries.deref index rightBound)
+  have comparable := history.outputs_admitted_agreement input.transcript.committee
+    input.rows.deref input.transcript.floor input.transcript.payload
+    input.left_consensus input.right_consensus ran index.val
+    (by simpa [alloc.vec.Vec.deref] using leftBound)
+    (by simpa [alloc.vec.Vec.deref] using rightBound)
+  have same : lb = rb := by
+    rw [leftElem, rightElem]
+    simpa [alloc.vec.Vec.deref] using comparable
+  have sameRight := readRight.trans (congrArg Result.ok same.symm)
+  obtain ⟨lh, pl, rl, al⟩ := leftSound index l lb leftRead readLeft
+  obtain ⟨rh, pr, rr, ar⟩ := rightSound index r lb rightRead sameRight
+  have hh : l.height = r.height := UScalar.eq_of_val_eq (lh.trans rh.symm)
+  have hp : pl = pr := Result.ok_injective (rl.symm.trans rr)
+  subst pr
+  rw [hh] at al
+  exact ⟨hh, Result.ok_injective (al.symm.trans ar)⟩
+
+/-- A common deterministic projection from execution block identity to a list preserves
+pairwise prefix consistency of admitted acknowledgement logs. -/
+theorem projected_acknowledgements_agree {T α : Type _} (C : Chain T) (c : T)
+    (input : formal.claims.inputs.AuthenticatedAcknowledgementsAgree)
+    (proj : ∀ (c : T) a, ∃ h, C.project c a = ok h)
+    (anc : ∀ (c : T) d h, ∃ a, C.ancestor c d h = ok a)
+    (admitted : delivery.admitted input.transcript input.rows.deref input.left_consensus input.right_consensus = ok true)
+    (leftAccepted : output.bound_log C c input.execution_floor input.left_consensus.«at»
+      input.left.deref input.left_consensus.entries.deref = ok true)
+    (rightAccepted : output.bound_log C c input.execution_floor input.right_consensus.«at»
+      input.right.deref input.right_consensus.entries.deref = ok true)
+    (project : U64 × U64 → List α) :
+    let identity := fun e : output.AcknowledgedBlock => (e.height, e.responses.disk_hash)
+    let left := input.left.deref.val.flatMap (project ∘ identity)
+    let right := input.right.deref.val.flatMap (project ∘ identity)
+    left <+: right ∨ right <+: left := by
+  let identity := fun e : output.AcknowledgedBlock => (e.height, e.responses.disk_hash)
+  let left := input.left.deref
+  let right := input.right.deref
+  have agree (k : Nat) (hl : k < left.length) (hr : k < right.length) :
+      identity left.val[k] = identity right.val[k] := by
+    have bound := Slice.length_ineq left
+    let j := Usize.ofNatCore k (by scalar_tac)
+    have atJ : j.val = k := Usize.ofNatCore_val_eq _
+    obtain ⟨l, lRead, lElem⟩ := output (Slice.index_usize_spec left j (by simpa [atJ] using hl))
+    obtain ⟨r, rRead, rElem⟩ := output (Slice.index_usize_spec right j (by simpa [atJ] using hr))
+    obtain ⟨height, hash⟩ := admitted_logs_agree C c input proj anc admitted leftAccepted rightAccepted j l r lRead rRead
+    have same : identity l = identity r := Prod.ext height hash
+    rw [lElem, rElem] at same
+    simpa [atJ] using same
+  have preserves (a b : List (U64 × U64)) (h : a <+: b) : a.flatMap project <+: b.flatMap project := by
+    obtain ⟨tail, rfl⟩ := h
+    exact ⟨tail.flatMap project, by rw [List.flatMap_append]⟩
+  have either : left.val.map identity <+: right.val.map identity ∨
+      right.val.map identity <+: left.val.map identity := by
+    by_cases order : left.length ≤ right.length
+    · left
+      refine List.prefix_iff_getElem.mpr ⟨by simpa [Slice.length] using order, ?_⟩
+      intro k hk
+      simp only [List.getElem_map]
+      have inside : k < left.length := by simpa [Slice.length] using hk
+      exact agree k inside (by omega)
+    · right
+      refine List.prefix_iff_getElem.mpr ⟨by simp [Slice.length] at order ⊢; omega, ?_⟩
+      intro k hk
+      simp only [List.getElem_map]
+      have inside : k < right.length := by simpa [Slice.length] using hk
+      exact (agree k (by omega) inside).symm
+  simpa [List.flatMap_map, Function.comp_def] using either.imp (preserves _ _) (preserves _ _)
+
 namespace formal.claims.proofs
 
 theorem authenticated_acknowledgements_agree_true : claim% authenticated_acknowledgements_agree := by
@@ -172,45 +269,18 @@ theorem authenticated_acknowledgements_agree_true : claim% authenticated_acknowl
     input.left_consensus input.right_consensus
   cases admitted
   · simp [delivery.admitted, ran]
-  · obtain ⟨left, runLeft, validLeft⟩ := bound_log_spec C c input.execution_floor input.left_consensus.«at»
+  · obtain ⟨left, runLeft, _⟩ := bound_log_spec C c input.execution_floor input.left_consensus.«at»
       input.left.deref input.left_consensus.entries.deref proj anc
     cases left
     · simp [delivery.admitted, ran, runLeft]
-    · obtain ⟨right, runRight, validRight⟩ := bound_log_spec C c input.execution_floor input.right_consensus.«at»
+    · obtain ⟨right, runRight, _⟩ := bound_log_spec C c input.execution_floor input.right_consensus.«at»
         input.right.deref input.right_consensus.entries.deref proj anc
       cases right
       · simp [delivery.admitted, ran, runLeft, runRight]
       · have proof : output.prefix_comparable input.left.deref input.right.deref = ok true := by
           apply prefix_loop _ _ _ _ (Nat.le_refl _)
           intro index l r _ leftRead rightRead
-          obtain ⟨leftSize, leftSound⟩ := validLeft rfl
-          obtain ⟨rightSize, rightSound⟩ := validRight rfl
-          have leftBound : index.val < input.left_consensus.entries.deref.length := by
-            rw [← leftSize]
-            exact index_bound _ _ _ leftRead
-          have rightBound : index.val < input.right_consensus.entries.deref.length := by
-            rw [← rightSize]
-            exact index_bound _ _ _ rightRead
-          obtain ⟨lb, readLeft, leftElem⟩ := output
-            (Slice.index_usize_spec input.left_consensus.entries.deref index leftBound)
-          obtain ⟨rb, readRight, rightElem⟩ := output
-            (Slice.index_usize_spec input.right_consensus.entries.deref index rightBound)
-          have comparable := history.outputs_admitted_agreement input.transcript.committee
-            input.rows.deref input.transcript.floor input.transcript.payload
-            input.left_consensus input.right_consensus ran index.val
-            (by simpa [alloc.vec.Vec.deref] using leftBound)
-            (by simpa [alloc.vec.Vec.deref] using rightBound)
-          have same : lb = rb := by
-            rw [leftElem, rightElem]
-            simpa [alloc.vec.Vec.deref] using comparable
-          have sameRight := readRight.trans (congrArg Result.ok same.symm)
-          obtain ⟨lh, pl, rl, al⟩ := leftSound index l lb leftRead readLeft
-          obtain ⟨rh, pr, rr, ar⟩ := rightSound index r lb rightRead sameRight
-          have hh : l.height = r.height := UScalar.eq_of_val_eq (lh.trans rh.symm)
-          have hp : pl = pr := Result.ok_injective (rl.symm.trans rr)
-          subst pr
-          rw [hh] at al
-          exact ⟨hh, Result.ok_injective (al.symm.trans ar)⟩
+          exact admitted_logs_agree C c input proj anc (by simpa [delivery.admitted] using ran) runLeft runRight index l r leftRead rightRead
         simpa [delivery.admitted, ran, runLeft, runRight] using proof
 
 end formal.claims.proofs
