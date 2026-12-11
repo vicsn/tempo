@@ -72,7 +72,7 @@ pub(crate) fn quorums_include_honest_votes(input: &inputs::QuorumsIncludeHonestV
 /// accepts, the fetched and embedded parents bind the selected parent and execution digest, or
 /// the distinct parents have the same context tag. This also covers certification without a
 /// local gate.
-/// Depends 91% on trusted code (statement 27%, assumptions 11%, plumbing 53%) of 182 lines.
+/// Depends 91% on trusted code (statement 28%, assumptions 11%, plumbing 52%) of 183 lines.
 pub(crate) fn fresh_finality_binds_parent<THash: model::ContextHash>(
     hash: &THash,
     input: &inputs::FreshFinalityBindsParent,
@@ -99,11 +99,12 @@ pub(crate) fn fresh_finality_binds_parent<THash: model::ContextHash>(
         return true;
     }
 
-    let local_accepted = application_accepts(candidate, selected, advertised, embedded_tag);
-    let embedded_accepted =
-        application_accepts(candidate, &candidate.context, advertised, embedded_tag);
-    if (uses_embedded_context && !embedded_accepted) || (!uses_embedded_context && !local_accepted)
-    {
+    let certification_context = if uses_embedded_context {
+        &candidate.context
+    } else {
+        selected
+    };
+    if !application_accepts(candidate, certification_context, advertised, embedded_tag) {
         return true;
     }
 

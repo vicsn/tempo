@@ -361,7 +361,7 @@ def formal.environment.commonware.decisions.verify_proposal
   | core.result.Result.Err err => ok (core.result.Result.Err err)
 
 /-- [tempo_parent_binding::formal::claims::fresh_finality_binds_parent]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 76:0-111:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 76:0-112:1 -/
 def formal.claims.fresh_finality_binds_parent
   {THash : Type _} (environmentmodelContextHashInst :
   formal.environment.model.ContextHash THash) (hash : THash)
@@ -390,38 +390,18 @@ def formal.claims.fresh_finality_binds_parent
         | core.result.Result.Err _ => ok false
       if b
       then
-        let local_accepted ←
-          formal.environment.harness.application_accepts input.candidate
-            input.selected input.advertised embedded_tag
-        let embedded_accepted ←
-          formal.environment.harness.application_accepts input.candidate
-            input.candidate.context input.advertised embedded_tag
-        if input.uses_embedded_context
-        then
-          if embedded_accepted
-          then
-            if input.uses_embedded_context
-            then
-              formal.claims.terms.binds_or_collides input.candidate
-                input.selected embedded_tag selected_tag
-            else
-              if local_accepted
-              then
-                formal.claims.terms.binds_or_collides input.candidate
-                  input.selected embedded_tag selected_tag
-              else ok true
-          else ok true
-        else
+        let certification_context ←
           if input.uses_embedded_context
-          then
-            formal.claims.terms.binds_or_collides input.candidate
-              input.selected embedded_tag selected_tag
-          else
-            if local_accepted
-            then
-              formal.claims.terms.binds_or_collides input.candidate
-                input.selected embedded_tag selected_tag
-            else ok true
+          then ok input.candidate.context
+          else ok input.selected
+        let b1 ←
+          formal.environment.harness.application_accepts input.candidate
+            certification_context input.advertised embedded_tag
+        if b1
+        then
+          formal.claims.terms.binds_or_collides input.candidate input.selected
+            embedded_tag selected_tag
+        else ok true
       else ok true
 
 /-- [tempo_parent_binding::formal::environment::commonware::decisions::is_at_epoch_boundary]:
@@ -460,7 +440,7 @@ def formal.environment.commonware.decisions.is_valid_reproposal_at_verify
     last
 
 /-- [tempo_parent_binding::formal::claims::reproposal_routing]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 118:0-145:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 119:0-146:1 -/
 def formal.claims.reproposal_routing
   (input : formal.claims.inputs.ReproposalRouting) : RustM Bool := do
   let r ←
