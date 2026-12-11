@@ -27,6 +27,7 @@ pub(crate) enum ExpectedCommitment {
 #[derive(Clone, Copy)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub(crate) enum Annotation {
+    Notarization {},
     Untrusted {},
     Certified {},
     Finalized(()),

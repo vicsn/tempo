@@ -33,23 +33,72 @@ private theorem accepts_whole_spec {T : Type _} (I : Identity T) (identity : T)
       core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default, hd, hr,
       UScalar.eq_equiv, hConfig, hDigest, hContext, hRoot]
 
-private theorem expected_spec (annotation : Annotation) (commitment : Commitment) :
-    decisions.expected_commitment annotation commitment =
-      .ok (if (match annotation with | .Untrusted => false | _ => true) then
-        .Trusted commitment else .Untrusted commitment) := by
-  cases annotation <;> simp [decisions.expected_commitment, decisions.authenticates_commitment]
+private theorem result_of {r : Result α} {P : α → Prop} (h : r ⦃ v => P v ⦄) :
+    ∃ x, r = .ok x ∧ P x := by cases r <;> simp_all
+
+def authorizesRootReuse : Annotation → Prop
+  | .Certified | .Finalized _ => True
+  | _ => False
+
+private theorem scan_spec (annotations : Slice Annotation) (i : Usize) :
+    ∃ trusted, decisions.authenticates_commitment_loop annotations i = .ok trusted ∧
+      (trusted = true ↔ ∃ j a, i.val ≤ j.val ∧ annotations.index_usize j = .ok a ∧
+        authorizesRootReuse a) := by
+  rw [decisions.authenticates_commitment_loop]
+  split
+  next h =>
+    obtain ⟨a, ha, read_value⟩ := result_of (Slice.index_usize_spec annotations i h)
+    clear read_value
+    have lt : i.val < annotations.length := h
+    obtain ⟨j, hj, jv⟩ := result_of (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+    change j.val = i.val + 1 at jv
+    by_cases valid : authorizesRootReuse a
+    · refine ⟨true, ?_, fun _ => ⟨i, a, le_rfl, ha, valid⟩, fun _ => rfl⟩
+      rw [ha]
+      cases a <;> simp_all [authorizesRootReuse]
+    · obtain ⟨trusted, ht, ih⟩ := scan_spec annotations j
+      refine ⟨trusted, ?_, ?_⟩
+      · rw [ha]
+        cases a <;> simp_all [authorizesRootReuse]
+      · rw [ih]
+        constructor
+        · rintro ⟨k, b, hk, read, hb⟩
+          exact ⟨k, b, by omega, read, hb⟩
+        · rintro ⟨k, b, hk, read, hb⟩
+          refine ⟨k, b, ?_, read, hb⟩
+          by_contra lower
+          have same : i = k := UScalar.eq_of_val_eq (by omega)
+          subst k
+          have eqn := Result.ok_injective (ha.symm.trans read)
+          exact valid (by simpa [eqn] using hb)
+  next h =>
+    refine ⟨false, rfl, fun impossible => False.elim (by cases impossible), ?_⟩
+    rintro ⟨j, a, lower, read, _⟩
+    have none : ¬ j.val < annotations.length := by scalar_tac
+    simp [Slice.index_usize, none] at read
+termination_by annotations.length - i.val
+decreasing_by all_goals simp only [Slice.length] at *; scalar_tac
+
+/-- Root reuse requires a certifying or finalizing subscriber in the actual input list. -/
+theorem expected_commitment_has_authorizing_subscriber (annotations : Slice Annotation) (commitment : Commitment) :
+    ∃ trusted, decisions.expected_commitment annotations commitment =
+      .ok (if trusted then .Trusted commitment else .Untrusted commitment) ∧
+      (trusted = true ↔ ∃ j a, annotations.index_usize j = .ok a ∧ authorizesRootReuse a) := by
+  obtain ⟨trusted, run, spec⟩ := scan_spec annotations 0#usize
+  refine ⟨trusted, ?_, by simpa using spec⟩
+  cases trusted <;> simp [decisions.expected_commitment, decisions.authenticates_commitment, run]
 
 theorem delivered_execution_agrees_true : claim% delivered_execution_agrees := by
-  rintro T I identity ⟨a, b, commitment, aAnnotation, bAnnotation⟩ digest_ok root_ok
+  rintro T I identity ⟨a, b, commitment, aAnnotations, bAnnotations⟩ digest_ok root_ok
   obtain ⟨ad, had⟩ := digest_ok identity a.execution
   obtain ⟨bd, hbd⟩ := digest_ok identity b.execution
   obtain ⟨ar, har⟩ := root_ok identity a.config a.wire
   obtain ⟨br, hbr⟩ := root_ok identity b.config b.wire
-  have aa := accepts_whole_spec I identity a commitment
-    (match aAnnotation with | .Untrusted => false | _ => true) ad ar had har
-  have ab := accepts_whole_spec I identity b commitment
-    (match bAnnotation with | .Untrusted => false | _ => true) bd br hbd hbr
-  simp [delivered_execution_agrees, expected_spec, aa, ab]
+  obtain ⟨aTrusted, ea, _⟩ := expected_commitment_has_authorizing_subscriber (alloc.vec.Vec.deref aAnnotations) commitment
+  obtain ⟨bTrusted, eb, _⟩ := expected_commitment_has_authorizing_subscriber (alloc.vec.Vec.deref bAnnotations) commitment
+  have aa := accepts_whole_spec I identity a commitment aTrusted ad ar had har
+  have ab := accepts_whole_spec I identity b commitment bTrusted bd br hbd hbr
+  simp [delivered_execution_agrees, ea, eb, aa, ab]
   by_cases h : a.execution.val = b.execution.val
   · simp [h]
   · simp [claims.terms.execution_collision, UScalar.eq_equiv, h, had, hbd]

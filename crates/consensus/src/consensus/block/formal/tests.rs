@@ -40,27 +40,33 @@ fn certified_root_can_be_reused_for_a_distinct_payload() {
     assert!(accepts_whole(
         &Example,
         &a,
-        expected_commitment(Annotation::Untrusted {}, commitment)
+        expected_commitment(&[Annotation::Untrusted {}], commitment)
     ));
     assert!(accepts_whole(
         &Example,
         &b,
-        expected_commitment(Annotation::Certified {}, commitment)
+        expected_commitment(
+            &[Annotation::Untrusted {}, Annotation::Certified {}],
+            commitment
+        )
     ));
     assert!(!accepts_whole(
         &Example,
         &b,
-        expected_commitment(Annotation::Untrusted {}, commitment)
+        expected_commitment(
+            &[Annotation::Notarization {}, Annotation::Untrusted {}],
+            commitment
+        )
     ));
     assert!(!accepts_whole(
         &Example,
         &Response { context: 0, ..b },
-        expected_commitment(Annotation::Finalized(()), commitment)
+        expected_commitment(&[Annotation::Finalized(())], commitment)
     ));
     assert!(!accepts_whole(
         &Example,
         &Response { config: 0, ..b },
-        expected_commitment(Annotation::Finalized(()), commitment)
+        expected_commitment(&[Annotation::Finalized(())], commitment)
     ));
     assert!(delivered_execution_agrees(
         &Example,
@@ -68,8 +74,8 @@ fn certified_root_can_be_reused_for_a_distinct_payload() {
             a,
             b,
             commitment,
-            a_annotation: Annotation::Untrusted {},
-            b_annotation: Annotation::Certified {}
+            a_annotations: vec![Annotation::Untrusted {}],
+            b_annotations: vec![Annotation::Untrusted {}, Annotation::Certified {}]
         }
     ));
     assert!(checked_wire_agrees(

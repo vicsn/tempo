@@ -30,9 +30,10 @@ structure formal.environment.model.Response where
   config : Std.U64
 
 /-- [tempo_verification_recovery::formal::environment::commonware::Annotation]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 29:0-33:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 29:0-34:1 -/
 @[discriminant isize]
 inductive formal.environment.commonware.Annotation where
+| Notarization : formal.environment.commonware.Annotation
 | Untrusted : formal.environment.commonware.Annotation
 | Certified : formal.environment.commonware.Annotation
 | Finalized : Unit → formal.environment.commonware.Annotation
@@ -52,8 +53,8 @@ structure formal.claims.inputs.DeliveredExecutionAgrees where
   a : formal.environment.model.Response
   b : formal.environment.model.Response
   commitment : formal.environment.commonware.Commitment
-  a_annotation : formal.environment.commonware.Annotation
-  b_annotation : formal.environment.commonware.Annotation
+  a_annotations : alloc.vec.Vec formal.environment.commonware.Annotation
+  b_annotations : alloc.vec.Vec formal.environment.commonware.Annotation
 
 /-- [tempo_verification_recovery::formal::claims::inputs::CheckedWireAgrees]
     Source: '../../crates/consensus/src/consensus/block/formal/claims/inputs.rs', lines 18:0-22:1
@@ -77,7 +78,7 @@ structure formal.environment.model.Identity (Self : Type _) where
   root : Self → Std.U64 → Std.U64 → RustM Std.U64
 
 /-- [tempo_verification_recovery::formal::environment::commonware::DecodeError]
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 35:0-39:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware.rs', lines 36:0-40:1 -/
 @[discriminant isize]
 inductive formal.environment.commonware.DecodeError where
 | Config : formal.environment.commonware.DecodeError

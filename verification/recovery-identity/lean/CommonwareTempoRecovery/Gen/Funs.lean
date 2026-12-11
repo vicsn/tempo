@@ -85,7 +85,7 @@ impl_def
 }
 
 /-- [tempo_verification_recovery::formal::environment::commonware::decisions::from_decoded]:
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware/decisions.rs', lines 24:0-59:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware/decisions.rs', lines 32:0-67:1 -/
 def formal.environment.commonware.decisions.from_decoded
   {T : Type _} (modelIdentityInst : formal.environment.model.Identity T)
   (identity : T) (inner : formal.environment.model.Response) (config : Std.U64)
@@ -141,24 +141,53 @@ def formal.environment.model.accepts_whole
   | core.result.Result.Ok _ => ok true
   | core.result.Result.Err _ => ok false
 
+/-- [tempo_verification_recovery::formal::environment::commonware::decisions::authenticates_commitment]: loop 0:
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware/decisions.rs', lines 7:4-18:1 -/
+@[rust_loop]
+def formal.environment.commonware.decisions.authenticates_commitment_loop
+  (annotations : Slice formal.environment.commonware.Annotation)
+  (index : Std.Usize) :
+  RustM Bool
+  := do
+  let i := Slice.len annotations
+  if index < i
+  then
+    let annotation ← Slice.index_usize annotations index
+    let b ←
+      match annotation with
+      | formal.environment.commonware.Annotation.Notarization => ok false
+      | formal.environment.commonware.Annotation.Untrusted => ok false
+      | formal.environment.commonware.Annotation.Certified => ok true
+      | formal.environment.commonware.Annotation.Finalized _ => ok true
+    if b
+    then ok true
+    else
+      let index1 ← index + 1#usize
+      formal.environment.commonware.decisions.authenticates_commitment_loop
+        annotations index1
+  else ok false
+partial_fixpoint
+
 /-- [tempo_verification_recovery::formal::environment::commonware::decisions::authenticates_commitment]:
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware/decisions.rs', lines 5:0-10:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware/decisions.rs', lines 5:0-18:1 -/
+@[reducible]
 def formal.environment.commonware.decisions.authenticates_commitment
-  (annotation : formal.environment.commonware.Annotation) : RustM Bool := do
-  match annotation with
-  | formal.environment.commonware.Annotation.Untrusted => ok false
-  | formal.environment.commonware.Annotation.Certified => ok true
-  | formal.environment.commonware.Annotation.Finalized _ => ok true
+  (annotations : Slice formal.environment.commonware.Annotation) :
+  RustM Bool
+  := do
+  formal.environment.commonware.decisions.authenticates_commitment_loop
+    annotations 0#usize
 
 /-- [tempo_verification_recovery::formal::environment::commonware::decisions::expected_commitment]:
-    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware/decisions.rs', lines 12:0-22:1 -/
+    Source: '../../crates/consensus/src/consensus/block/formal/environment/commonware/decisions.rs', lines 20:0-30:1 -/
 def formal.environment.commonware.decisions.expected_commitment
-  (annotation : formal.environment.commonware.Annotation)
+  (annotations : Slice formal.environment.commonware.Annotation)
   (commitment : formal.environment.commonware.Commitment) :
   RustM formal.environment.commonware.ExpectedCommitment
   := do
   let b ←
-    formal.environment.commonware.decisions.authenticates_commitment annotation
+    formal.environment.commonware.decisions.authenticates_commitment
+      annotations
   if b
   then ok (formal.environment.commonware.ExpectedCommitment.Trusted commitment)
   else
@@ -172,17 +201,19 @@ def formal.claims.delivered_execution_agrees
   (input : formal.claims.inputs.DeliveredExecutionAgrees) :
   RustM Bool
   := do
+  let s := alloc.vec.Vec.deref input.a_annotations
   let ec ←
-    formal.environment.commonware.decisions.expected_commitment
-      input.a_annotation input.commitment
+    formal.environment.commonware.decisions.expected_commitment s
+      input.commitment
   let b ←
     formal.environment.model.accepts_whole environmentmodelIdentityInst
       identity input.a ec
   if b
   then
+    let s1 := alloc.vec.Vec.deref input.b_annotations
     let ec1 ←
-      formal.environment.commonware.decisions.expected_commitment
-        input.b_annotation input.commitment
+      formal.environment.commonware.decisions.expected_commitment s1
+        input.commitment
     let b1 ←
       formal.environment.model.accepts_whole environmentmodelIdentityInst
         identity input.b ec1

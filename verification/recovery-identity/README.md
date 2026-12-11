@@ -16,14 +16,16 @@
 
 | Property | Claims | Kind |
 | --- | --- | --- |
+| Root reuse is selected exactly when a subscriber is certified or finalized | `expected_commitment_has_authorizing_subscriber` (Lean) | Safety |
 | Accepted responses agree on execution identity or yield an execution collision | `delivered_execution_agrees` | Safety |
 | Independently root-checked responses agree on wire identity or yield a root collision | `checked_wire_agrees` | Safety |
 | An exact decode preserves the received wire bytes | `decoded_wire_is_retained` | Safety and liveness |
 
 ## Environment assumptions
 
-Each response carries independently decoded execution identity, wire identity, context digest and configuration. Both admission branches check the execution digest, configuration and reconstructed commitment. A local certified or finalized subscriber permits root reuse. Otherwise Commonware recomputes the root under the selected configuration. The
-checked-wire claim calls that admission mode directly and compares root
+Each response carries independently decoded execution identity, wire identity, context digest and configuration. Both admission branches check the execution digest, configuration and reconstructed commitment. The delivered claim evaluates the subscriber scan for each response. Any local certified or
+finalized subscriber permits root reuse. Otherwise Commonware recomputes the root under the
+selected configuration. The checked-wire claim calls that admission mode directly and compares root
 operations on the exact re-encoded payloads under the same configuration.
 Successful re-encoding is an input to the root operation. The native Tempo regression `recovery_preserves_execution_identity` exercises both paths through Commonware's `Coding::decode_block` using bare and string-wrapped spellings of a typed envelope.
 
@@ -32,7 +34,7 @@ Successful re-encoding is an input to the root operation. The native Tempo regre
 | Gap | Why |
 | --- | --- |
 | Hash and coding-root binding | The identity operations are arbitrary. The two agreement claims permit an exhibited collision. |
-| RLP decoding, certificate authentication, async recovery, shard regeneration, erasure coding and delivery across restart | The claims receive successful decode, the selected commitment, and the result of the actor's subscriber lookup, represented by a witness or its absence. |
+| RLP decoding, certificate authentication, async recovery, shard regeneration, erasure coding and delivery across restart | The claims receive successful decode, the selected commitment, and the annotations obtained by the actor's subscriber lookup for that key. |
 
 ## Running it
 

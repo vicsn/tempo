@@ -17,7 +17,7 @@ use super::{
 /// **Delivered execution identity.** (Safety.) Two accepted whole blocks under the same
 /// commitment agree on the execution block unless they exhibit a collision in execution identity.
 /// This also applies when either response reused a certified root.
-/// Depends 100% on trusted code (statement 25%, assumptions 12%, plumbing 63%) of 85 lines.
+/// Depends 100% on trusted code (statement 22%, assumptions 11%, plumbing 67%) of 93 lines.
 pub(crate) fn delivered_execution_agrees<T: Identity>(
     identity: &T,
     input: &inputs::DeliveredExecutionAgrees,
@@ -26,11 +26,11 @@ pub(crate) fn delivered_execution_agrees<T: Identity>(
         ref a,
         ref b,
         commitment,
-        a_annotation,
-        b_annotation,
+        ref a_annotations,
+        ref b_annotations,
     } = *input;
-    if !accepts_whole(identity, a, expected_commitment(a_annotation, commitment))
-        || !accepts_whole(identity, b, expected_commitment(b_annotation, commitment))
+    if !accepts_whole(identity, a, expected_commitment(a_annotations, commitment))
+        || !accepts_whole(identity, b, expected_commitment(b_annotations, commitment))
     {
         return true;
     }

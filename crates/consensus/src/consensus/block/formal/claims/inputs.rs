@@ -10,8 +10,8 @@ pub struct DeliveredExecutionAgrees {
     pub(crate) a: model::Response,
     pub(crate) b: model::Response,
     pub(crate) commitment: Commitment,
-    pub(crate) a_annotation: Annotation,
-    pub(crate) b_annotation: Annotation,
+    pub(crate) a_annotations: Vec<Annotation>,
+    pub(crate) b_annotations: Vec<Annotation>,
 }
 
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]

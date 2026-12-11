@@ -2,18 +2,26 @@
 
 use super::*;
 
-pub(crate) fn authenticates_commitment(annotation: Annotation) -> bool {
-    matches!(
-        annotation,
-        Annotation::Certified { .. } | Annotation::Finalized(_)
-    )
+pub(crate) fn authenticates_commitment(annotations: &[Annotation]) -> bool {
+    let mut index = 0;
+    while index < annotations.len() {
+        let annotation = &annotations[index];
+        if matches!(
+            annotation,
+            Annotation::Certified { .. } | Annotation::Finalized(_)
+        ) {
+            return true;
+        }
+        index += 1;
+    }
+    false
 }
 
 pub(crate) fn expected_commitment(
-    annotation: Annotation,
+    annotations: &[Annotation],
     commitment: Commitment,
 ) -> ExpectedCommitment {
-    let expected = if authenticates_commitment(annotation) {
+    let expected = if authenticates_commitment(annotations) {
         ExpectedCommitment::Trusted(commitment)
     } else {
         ExpectedCommitment::Untrusted(commitment)

@@ -173,18 +173,14 @@ Ok(is_reproposal)""")
 def recovery(archive):
     types = source(archive, "marshal/coding/types.rs")
     actor = source(archive, "marshal/core/actor.rs")
-    # The membership of this OR-pattern determines which local subscriptions
-    # authenticate the commitment. The existential scan remains outside the slice.
-    trust = textwrap.dedent(section(
-        actor, "                    matches!(\n                        annotation,",
-        "\n                }) {",
-    ))
     choose = textwrap.dedent(section(
         actor, "                let expected = if annotations.iter().any(",
         "\n                let Ok(block)",
     ))
     scan = section(choose, "annotations.iter().any(", ") {") + ")"
-    choose = replace(choose, scan, "authenticates_commitment(annotation)")
+    # Translate this closure's exact test to an indexed, short-circuit scan.
+    trust = textwrap.dedent(section(scan, "    matches!(\n        annotation,", "\n})"))
+    choose = replace(choose, scan, "authenticates_commitment(annotations)")
     admission = textwrap.dedent(section(
         body(types, "from_decoded"),
         "    // Erasure coding is bounded",
@@ -210,10 +206,19 @@ def recovery(archive):
 
     expected = section(body(types, "from_decoded"), "let (ExpectedCommitment", "let strategy").strip()
     return (
-        function("pub(crate) fn authenticates_commitment(annotation: Annotation) -> bool", trust)
+        function("pub(crate) fn authenticates_commitment(annotations: &[Annotation]) -> bool",
+                 """let mut index = 0;
+while index < annotations.len() {
+    let annotation = &annotations[index];
+    if """ + trust.replace("\n", "\n    ") + """ {
+        return true;
+    }
+    index += 1;
+}
+false""")
         + "\n"
         + function("""pub(crate) fn expected_commitment(
-    annotation: Annotation,
+    annotations: &[Annotation],
     commitment: Commitment,
 ) -> ExpectedCommitment""", choose + "\nexpected")
         + "\n"
