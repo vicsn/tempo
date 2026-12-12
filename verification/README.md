@@ -1,5 +1,8 @@
 # Tempo consensus verification
 
+Start with [`authenticated_acknowledgements_agree`](#rust-claims-by-importance),
+the claim that independently observed honest acknowledgement logs are prefix comparable.
+
 Tempo's lockfile resolves Commonware 2026.11.0 (release commit
 `2a4fd93e2253748188ebcb17fe6ce9e4d7eff7bc`). The extraction checks the Commonware versions, registry source and checksums in
 Cargo.lock against the reviewed entries in commonware.lock.
@@ -26,11 +29,11 @@ The imported Simplex functions are measured in the Commonware checkout.
 
 | Target | Production boundary |
 | --- | --- |
+| [executor-prefix](executor-prefix/README.md) | Execution hashes at durably acknowledged heights |
 | [finalized-validity](finalized-validity/README.md) | Application checks supporting a fresh finalization |
 | [coded-parent](coded-parent/README.md) | Selected parent and reconstructed coded candidate |
 | [recovery-identity](recovery-identity/README.md) | Execution identity and recovered wire bytes |
 | [epoch-boundary](epoch-boundary/README.md) | Header and committee used at an epoch transition |
-| [executor-prefix](executor-prefix/README.md) | Execution hashes at durably acknowledged heights |
 | [follower-finality](follower-finality/README.md) | Finalizations accepted under the learned epoch authority |
 | [notarized-shards](notarized-shards/README.md) | Honest assigned shard indices behind a fresh coded quorum |
 
