@@ -34,6 +34,36 @@ The imported Simplex functions are measured in the Commonware checkout.
 | [follower-finality](follower-finality/README.md) | Finalizations accepted under the learned epoch authority |
 | [notarized-shards](notarized-shards/README.md) | Honest assigned shard indices behind a fresh coded quorum |
 
+## Rust claims by importance
+
+1. [`authenticated_acknowledgements_agree`](../crates/consensus/src/executor/formal/claims.rs#L24)
+2. [`acknowledged_prefix_agreement`](../crates/consensus/src/executor/formal/claims.rs#L53)
+3. [`certified_application_witness`](../crates/consensus/src/consensus/application/validity/formal/claims.rs#L17)
+4. [`finalized_subject_is_valid`](../crates/consensus/src/consensus/application/validity/formal/claims.rs#L39)
+5. [`fresh_finality_binds_parent`](../crates/consensus/src/consensus/coded/formal/claims.rs#L24)
+6. [`finality_after_boundary`](../crates/consensus/src/finalization_verifier/formal/claims.rs#L13)
+7. [`authenticated_roster_has_shards`](../crates/consensus/src/consensus/coded/notarization/formal/claims.rs#L14)
+8. [`delivered_execution_agrees`](../crates/consensus/src/consensus/block/formal/claims.rs#L21)
+9. [`acknowledgement_is_covered`](../crates/consensus/src/executor/formal/claims.rs#L75)
+10. [`binds_finality`](../crates/consensus/src/finalization_verifier/formal/claims.rs#L58)
+11. [`boundary_admission`](../crates/consensus/src/epoch/manager/boundary/formal/claims.rs#L12)
+12. [`binds_boundary`](../crates/consensus/src/finalization_verifier/formal/claims.rs#L97)
+13. [`fresh_witness_has_passed_all_checks`](../crates/consensus/src/consensus/application/validity/formal/claims.rs#L83)
+14. [`accepted_parent_is_selected`](../crates/consensus/src/consensus/coded/formal/claims.rs#L66)
+15. [`redelivery_requires_canonical_hash`](../crates/consensus/src/executor/formal/claims.rs#L94)
+16. [`fresh_notarization_has_assigned_shard_evidence`](../crates/consensus/src/consensus/coded/notarization/formal/claims.rs#L33)
+17. [`assigned_shard_matches_vote`](../crates/consensus/src/consensus/coded/notarization/formal/claims.rs#L49)
+18. [`checked_wire_agrees`](../crates/consensus/src/consensus/block/formal/claims.rs#L44)
+19. [`reproposal_routing`](../crates/consensus/src/consensus/coded/formal/claims.rs#L83)
+20. [`callback_preserves_checked_subject`](../crates/consensus/src/consensus/application/validity/formal/claims.rs#L106)
+21. [`counted_quorum_has_shards`](../crates/consensus/src/consensus/coded/notarization/formal/claims.rs#L78)
+22. [`decoded_parent_digest_matches`](../crates/consensus/src/consensus/coded/formal/claims.rs#L116)
+23. [`decoded_wire_is_retained`](../crates/consensus/src/consensus/block/formal/claims.rs#L64)
+24. [`retires_fallbacks`](../crates/consensus/src/finalization_verifier/formal/claims.rs#L121)
+25. [`quorums_include_honest_votes`](../crates/consensus/src/consensus/coded/formal/claims.rs#L129)
+
+## Running the checks
+
 Run `verification/check.sh TARGET` from the repository root. It runs the Rust tests,
 re-extracts the target, compares the generated Lean definitions, and builds its
 theorems. The extraction uses Charon `nightly-2026.10.31` and Aeneas
@@ -52,7 +82,7 @@ authenticated quorum and causal rotating ancestry modules. Extraction
 checks the companion Rust crate, production decision sources, generated semantics,
 and imported proof modules against
 `commonware-proof.sha256`. The manifest pins the sources from
-`44002c874f74bda40b882057343899eaa6398f62`. The composed claims use its authenticated issuer
+`98c4b73c8dcd1065af927ea7907c29ecbe463d75`. The composed claims use its authenticated issuer
 witness and independently observed consensus output logs. Both compositions
 refer to the companion Rust crate by path. The manifest lists their companion
 source dependencies.

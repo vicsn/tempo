@@ -109,6 +109,48 @@ def acknowledgement.drain_prefix
   | some next =>
     coreopsfunctionFnOnceT1PairTU64PairInst.call_once split_off (pending, next)
 
+/-- [tempo_verification_executor::formal::environment::model::output::prefix_comparable]: loop 0:
+    Source: '../../crates/consensus/src/executor/formal/environment/model/output.rs', lines 64:4-73:1
+    Visibility: public -/
+@[rust_loop]
+def formal.environment.model.output.prefix_comparable_loop
+  (left : Slice formal.environment.model.output.AcknowledgedBlock)
+  (right : Slice formal.environment.model.output.AcknowledgedBlock)
+  (index : Std.Usize) :
+  RustM Bool
+  := do
+  let i := Slice.len left
+  if index < i
+  then
+    let i1 := Slice.len right
+    if index < i1
+    then
+      let a ← Slice.index_usize left index
+      let b ← Slice.index_usize right index
+      if a.height != b.height
+      then ok false
+      else
+        if a.responses.disk_hash != b.responses.disk_hash
+        then ok false
+        else
+          let index1 ← index + 1#usize
+          formal.environment.model.output.prefix_comparable_loop left right
+            index1
+    else ok true
+  else ok true
+partial_fixpoint
+
+/-- [tempo_verification_executor::formal::environment::model::output::prefix_comparable]:
+    Source: '../../crates/consensus/src/executor/formal/environment/model/output.rs', lines 62:0-73:1
+    Visibility: public -/
+@[reducible]
+def formal.environment.model.output.prefix_comparable
+  (left : Slice formal.environment.model.output.AcknowledgedBlock)
+  (right : Slice formal.environment.model.output.AcknowledgedBlock) :
+  RustM Bool
+  := do
+  formal.environment.model.output.prefix_comparable_loop left right 0#usize
+
 /-- [tempo_verification_executor::formal::environment::model::{tempo_verification_executor::formal::environment::model::Observation}::releases::{impl core::ops::function::FnOnce<(core::option::Option<u64>, u64), (core::option::Option<u64>, core::option::Option<u64>)> for tempo_verification_executor::formal::environment::model::{tempo_verification_executor::formal::environment::model::Observation}::releases::{closure}}::call_once]:
     Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 59:12-62:13 -/
 def
@@ -178,160 +220,6 @@ def formal.environment.model.Observation.releases
     | none => ok false
     | some _ => ok true
 
-/-- [tempo_verification_executor::formal::claims::acknowledgement_is_covered]:
-    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 13:0-26:1
-    Visibility: public -/
-def formal.claims.acknowledgement_is_covered
-  (input : formal.claims.inputs.AcknowledgementIsCovered) : RustM Bool := do
-  let b ←
-    formal.environment.model.Observation.releases input.observation
-      input.height
-  if b
-  then
-    if input.observation.query_pending
-    then
-      if input.observation.lowest_pending <= input.height
-      then
-        if input.height <= input.observation.persisted_height
-        then
-          if input.observation.persisted_height <=
-            input.observation.highest_pending
-          then
-            if input.observation.persisted_height <=
-              input.observation.tracked_finalized
-            then
-              match input.observation.pending_digest with
-              | none => ok false
-              | some pending =>
-                ok (input.observation.persisted_digest = pending)
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok true
-
-/-- [tempo_verification_executor::formal::claims::redelivery_requires_canonical_hash]:
-    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 32:0-42:1
-    Visibility: public -/
-def formal.claims.redelivery_requires_canonical_hash
-  (input : formal.claims.inputs.RedeliveryRequiresCanonicalHash) :
-  RustM Bool
-  := do
-  let b ←
-    acknowledgement.admits_redelivery core.cmp.PartialEqU64 input.delivered
-      input.tracked_finalized input.delivered_digest input.canonical
-  if b
-  then
-    if input.tracked_finalized < input.delivered
-    then ok true
-    else
-      match input.canonical with
-      | none => ok false
-      | some digest =>
-        if digest = input.delivered_digest
-        then ok true
-        else ok false
-  else ok true
-
-/-- [tempo_verification_executor::formal::environment::model::{tempo_verification_executor::formal::environment::model::History}::consistent]:
-    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 88:4-95:5
-    Visibility: public -/
-def formal.environment.model.History.consistent
-  {T : Type _} (ChainInst : formal.environment.model.Chain T)
-  (self : formal.environment.model.History) (chain : T) (height : Std.U64) :
-  RustM Bool
-  := do
-  match self.release.pending_digest with
-  | none => ok false
-  | some pending_digest =>
-    let i ← ChainInst.ancestor chain self.release.persisted_digest height
-    if self.disk_hash = i
-    then
-      let i1 ← ChainInst.ancestor chain pending_digest height
-      let i2 ← ChainInst.project chain self.finalized_payload
-      let i3 ← ChainInst.ancestor chain i2 height
-      ok (i1 = i3)
-    else ok false
-
-/-- [tempo_verification_executor::formal::claims::acknowledged_prefix_agreement]:
-    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 49:0-65:1
-    Visibility: public -/
-def formal.claims.acknowledged_prefix_agreement
-  {T : Type _} (environmentmodelChainInst : formal.environment.model.Chain T)
-  (chain : T) (input : formal.claims.inputs.AcknowledgedPrefixAgreement) :
-  RustM Bool
-  := do
-  let b ←
-    formal.environment.model.Observation.releases input.left.release
-      input.height
-  if b
-  then
-    let b1 ←
-      formal.environment.model.Observation.releases input.right.release
-        input.height
-    if b1
-    then
-      let b2 ←
-        formal.environment.model.History.consistent environmentmodelChainInst
-          input.left chain input.height
-      if b2
-      then
-        let b3 ←
-          formal.environment.model.History.consistent environmentmodelChainInst
-            input.right chain input.height
-        if b3
-        then
-          if input.left.finalized_payload != input.right.finalized_payload
-          then ok true
-          else ok (input.left.disk_hash = input.right.disk_hash)
-        else ok true
-      else ok true
-    else ok true
-  else ok true
-
-/-- [tempo_verification_executor::formal::environment::model::output::prefix_comparable]: loop 0:
-    Source: '../../crates/consensus/src/executor/formal/environment/model/output.rs', lines 64:4-73:1
-    Visibility: public -/
-@[rust_loop]
-def formal.environment.model.output.prefix_comparable_loop
-  (left : Slice formal.environment.model.output.AcknowledgedBlock)
-  (right : Slice formal.environment.model.output.AcknowledgedBlock)
-  (index : Std.Usize) :
-  RustM Bool
-  := do
-  let i := Slice.len left
-  if index < i
-  then
-    let i1 := Slice.len right
-    if index < i1
-    then
-      let a ← Slice.index_usize left index
-      let b ← Slice.index_usize right index
-      if a.height != b.height
-      then ok false
-      else
-        if a.responses.disk_hash != b.responses.disk_hash
-        then ok false
-        else
-          let index1 ← index + 1#usize
-          formal.environment.model.output.prefix_comparable_loop left right
-            index1
-    else ok true
-  else ok true
-partial_fixpoint
-
-/-- [tempo_verification_executor::formal::environment::model::output::prefix_comparable]:
-    Source: '../../crates/consensus/src/executor/formal/environment/model/output.rs', lines 62:0-73:1
-    Visibility: public -/
-@[reducible]
-def formal.environment.model.output.prefix_comparable
-  (left : Slice formal.environment.model.output.AcknowledgedBlock)
-  (right : Slice formal.environment.model.output.AcknowledgedBlock) :
-  RustM Bool
-  := do
-  formal.environment.model.output.prefix_comparable_loop left right 0#usize
-
 /-- [tempo_verification_executor::formal::environment::model::{tempo_verification_executor::formal::environment::model::Responses}::select_release]: loop 0:
     Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 112:8-124:5
     Visibility: public -/
@@ -365,6 +253,26 @@ def formal.environment.model.Responses.select_release
   let reads := alloc.vec.Vec.deref self.reads
   formal.environment.model.Responses.select_release_loop self.disk_hash
     self.finalized_payload height reads 0#usize
+
+/-- [tempo_verification_executor::formal::environment::model::{tempo_verification_executor::formal::environment::model::History}::consistent]:
+    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 88:4-95:5
+    Visibility: public -/
+def formal.environment.model.History.consistent
+  {T : Type _} (ChainInst : formal.environment.model.Chain T)
+  (self : formal.environment.model.History) (chain : T) (height : Std.U64) :
+  RustM Bool
+  := do
+  match self.release.pending_digest with
+  | none => ok false
+  | some pending_digest =>
+    let i ← ChainInst.ancestor chain self.release.persisted_digest height
+    if self.disk_hash = i
+    then
+      let i1 ← ChainInst.ancestor chain pending_digest height
+      let i2 ← ChainInst.project chain self.finalized_payload
+      let i3 ← ChainInst.ancestor chain i2 height
+      ok (i1 = i3)
+    else ok false
 
 /-- [tempo_verification_executor::formal::environment::model::output::{tempo_verification_executor::formal::environment::model::output::AcknowledgedBlock}::bound]:
     Source: '../../crates/consensus/src/executor/formal/environment/model/output.rs', lines 18:4-29:5
@@ -464,7 +372,7 @@ def formal.environment.model.delivery.admitted
     transcript.committee rows transcript.floor transcript.payload left right
 
 /-- [tempo_verification_executor::formal::claims::authenticated_acknowledgements_agree]:
-    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 82:0-104:1
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 24:0-46:1
     Visibility: public -/
 def formal.claims.authenticated_acknowledgements_agree
   {T : Type _} (environmentmodelChainInst : formal.environment.model.Chain T)
@@ -497,6 +405,98 @@ def formal.claims.authenticated_acknowledgements_agree
         formal.environment.model.output.prefix_comparable s5 s6
       else ok true
     else ok true
+  else ok true
+
+/-- [tempo_verification_executor::formal::claims::acknowledged_prefix_agreement]:
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 53:0-69:1
+    Visibility: public -/
+def formal.claims.acknowledged_prefix_agreement
+  {T : Type _} (environmentmodelChainInst : formal.environment.model.Chain T)
+  (chain : T) (input : formal.claims.inputs.AcknowledgedPrefixAgreement) :
+  RustM Bool
+  := do
+  let b ←
+    formal.environment.model.Observation.releases input.left.release
+      input.height
+  if b
+  then
+    let b1 ←
+      formal.environment.model.Observation.releases input.right.release
+        input.height
+    if b1
+    then
+      let b2 ←
+        formal.environment.model.History.consistent environmentmodelChainInst
+          input.left chain input.height
+      if b2
+      then
+        let b3 ←
+          formal.environment.model.History.consistent environmentmodelChainInst
+            input.right chain input.height
+        if b3
+        then
+          if input.left.finalized_payload != input.right.finalized_payload
+          then ok true
+          else ok (input.left.disk_hash = input.right.disk_hash)
+        else ok true
+      else ok true
+    else ok true
+  else ok true
+
+/-- [tempo_verification_executor::formal::claims::acknowledgement_is_covered]:
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 75:0-88:1
+    Visibility: public -/
+def formal.claims.acknowledgement_is_covered
+  (input : formal.claims.inputs.AcknowledgementIsCovered) : RustM Bool := do
+  let b ←
+    formal.environment.model.Observation.releases input.observation
+      input.height
+  if b
+  then
+    if input.observation.query_pending
+    then
+      if input.observation.lowest_pending <= input.height
+      then
+        if input.height <= input.observation.persisted_height
+        then
+          if input.observation.persisted_height <=
+            input.observation.highest_pending
+          then
+            if input.observation.persisted_height <=
+              input.observation.tracked_finalized
+            then
+              match input.observation.pending_digest with
+              | none => ok false
+              | some pending =>
+                ok (input.observation.persisted_digest = pending)
+            else ok false
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok true
+
+/-- [tempo_verification_executor::formal::claims::redelivery_requires_canonical_hash]:
+    Source: '../../crates/consensus/src/executor/formal/claims.rs', lines 94:0-104:1
+    Visibility: public -/
+def formal.claims.redelivery_requires_canonical_hash
+  (input : formal.claims.inputs.RedeliveryRequiresCanonicalHash) :
+  RustM Bool
+  := do
+  let b ←
+    acknowledgement.admits_redelivery core.cmp.PartialEqU64 input.delivered
+      input.tracked_finalized input.delivered_digest input.canonical
+  if b
+  then
+    if input.tracked_finalized < input.delivered
+    then ok true
+    else
+      match input.canonical with
+      | none => ok false
+      | some digest =>
+        if digest = input.delivered_digest
+        then ok true
+        else ok false
   else ok true
 
 /-- [tempo_verification_executor::formal::environment::model::{impl core::clone::Clone for tempo_verification_executor::formal::environment::model::Observation}::clone]:

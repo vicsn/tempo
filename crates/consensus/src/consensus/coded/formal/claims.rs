@@ -14,55 +14,6 @@ use super::environment::{
 };
 use terms::binds_or_collides;
 
-/// **Decoding compares the execution parent and the block named by the commitment.** (Safety
-/// and liveness.) The digest predicate accepts exactly when the decoded execution parent equals
-/// the committed block. The decoder uses the predicate before accepting a coded candidate.
-/// Depends 57% on trusted code (statement 57%, assumptions 0%, plumbing 0%) of 14 lines.
-pub(crate) fn decoded_parent_digest_matches(input: &inputs::DecodedParentDigestMatches) -> bool {
-    let inputs::DecodedParentDigestMatches {
-        execution_parent,
-        committed_block,
-    } = *input;
-    execution_parent_matches(&execution_parent, &committed_block)
-        == (execution_parent == committed_block)
-}
-
-/// **Application acceptance binds the full selected parent.** (Safety.) Acceptance requires the
-/// same view, all four coding commitment fields and the selected execution digest. Matching the
-/// execution digest alone leaves the coding commitment underconstrained.
-/// Depends 58% on trusted code (statement 37%, assumptions 21%, plumbing 0%) of 38 lines.
-pub(crate) fn accepted_parent_is_selected(input: &inputs::AcceptedParentIsSelected) -> bool {
-    let inputs::AcceptedParentIsSelected {
-        ref embedded,
-        ref selected,
-        execution_parent,
-    } = *input;
-    !parent_matches(embedded, selected, &execution_parent, &embedded.1.block)
-        || (embedded.0 == selected.0
-            && terms::same_commitment(&embedded.1, &selected.1)
-            && execution_parent == selected.1.block)
-}
-
-/// **Both threshold quorums include honest votes.** (Safety.) When both thresholds exceed the
-/// fault bound and the independent Byzantine participation counts stay within it, each count is
-/// strictly below its threshold. The two honest votes may come from different signers.
-/// Depends 100% on trusted code (statement 100%, assumptions 0%, plumbing 0%) of 15 lines.
-pub(crate) fn quorums_include_honest_votes(input: &inputs::QuorumsIncludeHonestVotes) -> bool {
-    let inputs::QuorumsIncludeHonestVotes {
-        ref quorum,
-        notarize_byzantine,
-        finalize_byzantine,
-    } = *input;
-    if quorum.notarize <= quorum.fault_bound
-        || quorum.finalize <= quorum.fault_bound
-        || notarize_byzantine > quorum.fault_bound
-        || finalize_byzantine > quorum.fault_bound
-    {
-        return true;
-    }
-    notarize_byzantine < quorum.notarize && finalize_byzantine < quorum.finalize
-}
-
 /// **Fresh finality binds the selected parent or yields a context collision.** (Safety.) If
 /// both quorum bounds exceed the fault bound, the context tags match the advertised and
 /// reconstructed commitments, those commitments agree, and the selected application path
@@ -108,6 +59,22 @@ pub(crate) fn fresh_finality_binds_parent<THash: model::ContextHash>(
     binds_or_collides(candidate, selected, embedded_tag, selected_tag)
 }
 
+/// **Application acceptance binds the full selected parent.** (Safety.) Acceptance requires the
+/// same view, all four coding commitment fields and the selected execution digest. Matching the
+/// execution digest alone leaves the coding commitment underconstrained.
+/// Depends 58% on trusted code (statement 37%, assumptions 21%, plumbing 0%) of 38 lines.
+pub(crate) fn accepted_parent_is_selected(input: &inputs::AcceptedParentIsSelected) -> bool {
+    let inputs::AcceptedParentIsSelected {
+        ref embedded,
+        ref selected,
+        execution_parent,
+    } = *input;
+    !parent_matches(embedded, selected, &execution_parent, &embedded.1.block)
+        || (embedded.0 == selected.0
+            && terms::same_commitment(&embedded.1, &selected.1)
+            && execution_parent == selected.1.block)
+}
+
 /// **The re-proposal routes require the epoch boundary.** (Safety and liveness.)
 /// Verify-time eligibility also requires reusing the exact parent commitment
 /// and the active config. Embedded-context certification infers the route
@@ -140,4 +107,37 @@ pub(crate) fn reproposal_routing(input: &inputs::ReproposalRouting) -> bool {
             == (input.embedded_epoch == input.certify_epoch
                 && input.embedded_view < input.certify_view
                 && matches!(input.last_in_embedded_epoch, Some(height) if height == input.block_height))
+}
+
+/// **Decoding compares the execution parent and the block named by the commitment.** (Safety
+/// and liveness.) The digest predicate accepts exactly when the decoded execution parent equals
+/// the committed block. The decoder uses the predicate before accepting a coded candidate.
+/// Depends 57% on trusted code (statement 57%, assumptions 0%, plumbing 0%) of 14 lines.
+pub(crate) fn decoded_parent_digest_matches(input: &inputs::DecodedParentDigestMatches) -> bool {
+    let inputs::DecodedParentDigestMatches {
+        execution_parent,
+        committed_block,
+    } = *input;
+    execution_parent_matches(&execution_parent, &committed_block)
+        == (execution_parent == committed_block)
+}
+
+/// **Both threshold quorums include honest votes.** (Safety.) When both thresholds exceed the
+/// fault bound and the independent Byzantine participation counts stay within it, each count is
+/// strictly below its threshold. The two honest votes may come from different signers.
+/// Depends 100% on trusted code (statement 100%, assumptions 0%, plumbing 0%) of 15 lines.
+pub(crate) fn quorums_include_honest_votes(input: &inputs::QuorumsIncludeHonestVotes) -> bool {
+    let inputs::QuorumsIncludeHonestVotes {
+        ref quorum,
+        notarize_byzantine,
+        finalize_byzantine,
+    } = *input;
+    if quorum.notarize <= quorum.fault_bound
+        || quorum.finalize <= quorum.fault_bound
+        || notarize_byzantine > quorum.fault_bound
+        || finalize_byzantine > quorum.fault_bound
+    {
+        return true;
+    }
+    notarize_byzantine < quorum.notarize && finalize_byzantine < quorum.finalize
 }

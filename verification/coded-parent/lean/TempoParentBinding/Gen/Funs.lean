@@ -78,15 +78,6 @@ def parent_binding.execution_parent_matches
   := do
   corecmpPartialEqInst.eq execution_parent committed_block
 
-/-- [tempo_parent_binding::formal::claims::decoded_parent_digest_matches]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 21:0-28:1 -/
-def formal.claims.decoded_parent_digest_matches
-  (input : formal.claims.inputs.DecodedParentDigestMatches) : RustM Bool := do
-  let b ←
-    parent_binding.execution_parent_matches core.cmp.PartialEqU64
-      input.execution_parent input.committed_block
-  ok (b = (input.execution_parent = input.committed_block))
-
 /-- [tempo_parent_binding::parent_binding::parent_matches]:
     Source: '../../crates/consensus/src/consensus/coded/parent_binding.rs', lines 13:0-22:1 -/
 def parent_binding.parent_matches
@@ -137,48 +128,6 @@ def formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment :
   formal.environment.model.Commitment := {
   eq := formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment.eq
 }
-
-/-- [tempo_parent_binding::formal::claims::accepted_parent_is_selected]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 34:0-44:1 -/
-def formal.claims.accepted_parent_is_selected
-  (input : formal.claims.inputs.AcceptedParentIsSelected) : RustM Bool := do
-  let (i, c) := input.embedded
-  let b ←
-    parent_binding.parent_matches core.cmp.PartialEqU64
-      formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment
-      core.cmp.PartialEqU64 input.embedded input.selected
-      input.execution_parent c.block
-  if b
-  then
-    let (i1, c1) := input.selected
-    if i = i1
-    then
-      let b1 ← formal.claims.terms.same_commitment c c1
-      if b1
-      then ok (input.execution_parent = c1.block)
-      else ok false
-    else ok false
-  else ok true
-
-/-- [tempo_parent_binding::formal::claims::quorums_include_honest_votes]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 50:0-64:1 -/
-def formal.claims.quorums_include_honest_votes
-  (input : formal.claims.inputs.QuorumsIncludeHonestVotes) : RustM Bool := do
-  if input.quorum.notarize <= input.quorum.fault_bound
-  then ok true
-  else
-    if input.quorum.finalize <= input.quorum.fault_bound
-    then ok true
-    else
-      if input.notarize_byzantine > input.quorum.fault_bound
-      then ok true
-      else
-        if input.finalize_byzantine > input.quorum.fault_bound
-        then ok true
-        else
-          if input.notarize_byzantine < input.quorum.notarize
-          then ok (input.finalize_byzantine < input.quorum.finalize)
-          else ok false
 
 /-- [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Context> for tempo_parent_binding::formal::environment::model::Context}::eq]:
     Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 77:4-82:5
@@ -365,7 +314,7 @@ def formal.environment.commonware.decisions.verify_proposal
   | core.result.Result.Err err => ok (core.result.Result.Err err)
 
 /-- [tempo_parent_binding::formal::claims::fresh_finality_binds_parent]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 73:0-109:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 24:0-60:1 -/
 def formal.claims.fresh_finality_binds_parent
   {THash : Type _} (environmentmodelContextHashInst :
   formal.environment.model.ContextHash THash) (hash : THash)
@@ -408,6 +357,28 @@ def formal.claims.fresh_finality_binds_parent
         else ok true
       else ok true
 
+/-- [tempo_parent_binding::formal::claims::accepted_parent_is_selected]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 66:0-76:1 -/
+def formal.claims.accepted_parent_is_selected
+  (input : formal.claims.inputs.AcceptedParentIsSelected) : RustM Bool := do
+  let (i, c) := input.embedded
+  let b ←
+    parent_binding.parent_matches core.cmp.PartialEqU64
+      formal.environment.model.Commitment.Insts.CoreCmpPartialEqCommitment
+      core.cmp.PartialEqU64 input.embedded input.selected
+      input.execution_parent c.block
+  if b
+  then
+    let (i1, c1) := input.selected
+    if i = i1
+    then
+      let b1 ← formal.claims.terms.same_commitment c c1
+      if b1
+      then ok (input.execution_parent = c1.block)
+      else ok false
+    else ok false
+  else ok true
+
 /-- [tempo_parent_binding::formal::environment::commonware::decisions::is_at_epoch_boundary]:
     Source: '../../crates/consensus/src/consensus/coded/formal/environment/commonware/decisions.rs', lines 76:0-78:1 -/
 def formal.environment.commonware.decisions.is_at_epoch_boundary
@@ -444,7 +415,7 @@ def formal.environment.commonware.decisions.is_valid_reproposal_at_verify
     last
 
 /-- [tempo_parent_binding::formal::claims::reproposal_routing]:
-    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 116:0-143:1 -/
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 83:0-110:1 -/
 def formal.claims.reproposal_routing
   (input : formal.claims.inputs.ReproposalRouting) : RustM Bool := do
   let r ←
@@ -497,6 +468,35 @@ def formal.claims.reproposal_routing
       else ok false
     ok (inferred = b3)
   else ok false
+
+/-- [tempo_parent_binding::formal::claims::decoded_parent_digest_matches]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 116:0-123:1 -/
+def formal.claims.decoded_parent_digest_matches
+  (input : formal.claims.inputs.DecodedParentDigestMatches) : RustM Bool := do
+  let b ←
+    parent_binding.execution_parent_matches core.cmp.PartialEqU64
+      input.execution_parent input.committed_block
+  ok (b = (input.execution_parent = input.committed_block))
+
+/-- [tempo_parent_binding::formal::claims::quorums_include_honest_votes]:
+    Source: '../../crates/consensus/src/consensus/coded/formal/claims.rs', lines 129:0-143:1 -/
+def formal.claims.quorums_include_honest_votes
+  (input : formal.claims.inputs.QuorumsIncludeHonestVotes) : RustM Bool := do
+  if input.quorum.notarize <= input.quorum.fault_bound
+  then ok true
+  else
+    if input.quorum.finalize <= input.quorum.fault_bound
+    then ok true
+    else
+      if input.notarize_byzantine > input.quorum.fault_bound
+      then ok true
+      else
+        if input.finalize_byzantine > input.quorum.fault_bound
+        then ok true
+        else
+          if input.notarize_byzantine < input.quorum.notarize
+          then ok (input.finalize_byzantine < input.quorum.finalize)
+          else ok false
 
 /-- Trait implementation: [tempo_parent_binding::formal::environment::model::{impl core::cmp::PartialEq<tempo_parent_binding::formal::environment::model::Context> for tempo_parent_binding::formal::environment::model::Context}]
     Source: '../../crates/consensus/src/consensus/coded/formal/environment/model.rs', lines 76:0-83:1 -/

@@ -6,6 +6,25 @@ use super::environment::{
     model::{self, admissible},
 };
 
+/// **An admissible fresh roster at quorum reaches the decoding threshold.** (Safety.) If
+/// scanning the supplied roster succeeds and its votes reach quorum within the fault bound, the
+/// roster provides enough honest assigned slots. Scanning indexes independently attributed
+/// members and rejects unsupported honest votes.
+/// Depends 98% on trusted code (statement 17%, assumptions 44%, plumbing 37%) of 158 lines.
+pub(crate) fn authenticated_roster_has_shards(
+    input: &inputs::AuthenticatedRosterHasShards,
+) -> bool {
+    let inputs::AuthenticatedRosterHasShards {
+        ref members,
+        proposer,
+        commitment,
+    } = *input;
+    match model::collect(members, proposer, commitment) {
+        None => true,
+        Some(c) => counted_quorum_has_shards(&inputs::CountedQuorumHasShards { c }),
+    }
+}
+
 /// **An admissible count includes a decoding threshold of assigned indices.** (Safety.) An
 /// admissible `counts` has at least a decoding threshold of peer and local evidence, and at
 /// least threshold minus one peer checks. This accounts for the honest proposer without
@@ -69,23 +88,4 @@ pub(crate) fn counted_quorum_has_shards(input: &inputs::CountedQuorumHasShards) 
     let required_peers = quorum(c.participants) - c.byzantine_signers - local;
     c.peer_shard_checks < required_peers
         || (c.peer_shard_checks >= minimum_shards(f) - local && c.peer_shard_checks >= f)
-}
-
-/// **An admissible fresh roster at quorum reaches the decoding threshold.** (Safety.) If
-/// scanning the supplied roster succeeds and its votes reach quorum within the fault bound, the
-/// roster provides enough honest assigned slots. Scanning indexes independently attributed
-/// members and rejects unsupported honest votes.
-/// Depends 98% on trusted code (statement 17%, assumptions 44%, plumbing 37%) of 158 lines.
-pub(crate) fn authenticated_roster_has_shards(
-    input: &inputs::AuthenticatedRosterHasShards,
-) -> bool {
-    let inputs::AuthenticatedRosterHasShards {
-        ref members,
-        proposer,
-        commitment,
-    } = *input;
-    match model::collect(members, proposer, commitment) {
-        None => true,
-        Some(c) => counted_quorum_has_shards(&inputs::CountedQuorumHasShards { c }),
-    }
 }

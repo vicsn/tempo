@@ -9,28 +9,26 @@ use super::environment::model::{
 #[path = "claims/inputs.rs"]
 pub mod inputs;
 
-/// **Fresh witnesses pass every check.** (Safety.) If the vote selected by the mode in
-/// `input` admits its evidence, that evidence records a passing parent, context, header,
-/// execution and boundary check. Optimistic notarization and durability-only certification
-/// cannot serve as that witness.
-/// Depends 76% on trusted code (statement 22%, assumptions 54%, plumbing 0%) of 82 lines.
-pub(crate) fn fresh_witness_has_passed_all_checks(
-    input: &inputs::FreshWitnessHasPassedAllChecks,
+/// **Fresh certification has a checked witness or a collision.** (Safety.) If `input`
+/// supplies an admissible finalize quorum and its corresponding observations, the
+/// selected witness clears every check or opens a collision under `bind`. Inline uses
+/// a prior notarizer. Deferred and coded modes use the honest finalizer's own receipt.
+/// Depends 82% on trusted code (statement 30%, assumptions 52%, plumbing 0%) of 179 lines.
+pub(crate) fn certified_application_witness<T: Bind>(
+    bind: &T,
+    input: &inputs::CertifiedApplicationWitness,
 ) -> bool {
-    let inputs::FreshWitnessHasPassedAllChecks { mode, evidence } = *input;
-    if !honest_vote(mode, witness_vote(mode), evidence) {
-        return true;
-    }
-    match evidence {
-        Evidence::Built(checks) | Evidence::Verified(checks) => {
-            checks.parent_matches
-                && checks.context_matches
-                && checks.header_passed
-                && checks.execution_passed
-                && checks.boundary_passed
-        }
-        Evidence::Optimistic | Evidence::DurableOnly => false,
-    }
+    !matches!(
+        review_finalization(
+            &input.round,
+            &input.members,
+            &input.finalizers,
+            &input.receipts,
+            bind,
+            input.n,
+        ),
+        Some(false)
+    )
 }
 
 /// **The checked subject matches the finalized block or reveals a collision.** (Safety.)
@@ -77,26 +75,28 @@ pub(crate) fn finalized_subject_is_valid<T: Bind>(
     }
 }
 
-/// **Fresh certification has a checked witness or a collision.** (Safety.) If `input`
-/// supplies an admissible finalize quorum and its corresponding observations, the
-/// selected witness clears every check or opens a collision under `bind`. Inline uses
-/// a prior notarizer. Deferred and coded modes use the honest finalizer's own receipt.
-/// Depends 82% on trusted code (statement 30%, assumptions 52%, plumbing 0%) of 179 lines.
-pub(crate) fn certified_application_witness<T: Bind>(
-    bind: &T,
-    input: &inputs::CertifiedApplicationWitness,
+/// **Fresh witnesses pass every check.** (Safety.) If the vote selected by the mode in
+/// `input` admits its evidence, that evidence records a passing parent, context, header,
+/// execution and boundary check. Optimistic notarization and durability-only certification
+/// cannot serve as that witness.
+/// Depends 76% on trusted code (statement 22%, assumptions 54%, plumbing 0%) of 82 lines.
+pub(crate) fn fresh_witness_has_passed_all_checks(
+    input: &inputs::FreshWitnessHasPassedAllChecks,
 ) -> bool {
-    !matches!(
-        review_finalization(
-            &input.round,
-            &input.members,
-            &input.finalizers,
-            &input.receipts,
-            bind,
-            input.n,
-        ),
-        Some(false)
-    )
+    let inputs::FreshWitnessHasPassedAllChecks { mode, evidence } = *input;
+    if !honest_vote(mode, witness_vote(mode), evidence) {
+        return true;
+    }
+    match evidence {
+        Evidence::Built(checks) | Evidence::Verified(checks) => {
+            checks.parent_matches
+                && checks.context_matches
+                && checks.header_passed
+                && checks.execution_passed
+                && checks.boundary_passed
+        }
+        Evidence::Optimistic | Evidence::DurableOnly => false,
+    }
 }
 
 /// **An execution callback is specific to its checked subject.** (Safety.)

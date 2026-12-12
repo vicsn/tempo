@@ -120,16 +120,16 @@ structure formal.claims.inputs.CallbackPreservesCheckedSubject where
   returned : validity.CallbackSubject Std.U64 Std.U64
   accepted : Bool
 
+/-- Trait declaration: [tempo_verification_fresh_validity::formal::environment::model::evidence::Bind]
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 99:0-101:1 -/
+structure formal.environment.model.evidence.Bind (Self : Type _) where
+  commitment : Self → Std.U64 → RustM Std.U64
+
 /-- [tempo_verification_fresh_validity::formal::environment::model::evidence::ApplicationVote]
     Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 13:0-16:1 -/
 @[discriminant isize]
 inductive formal.environment.model.evidence.ApplicationVote where
 | Notarize : formal.environment.model.evidence.ApplicationVote
 | Finalize : formal.environment.model.evidence.ApplicationVote
-
-/-- Trait declaration: [tempo_verification_fresh_validity::formal::environment::model::evidence::Bind]
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/environment/model/evidence.rs', lines 99:0-101:1 -/
-structure formal.environment.model.evidence.Bind (Self : Type _) where
-  commitment : Self → Std.U64 → RustM Std.U64
 
 end tempo_verification_fresh_validity

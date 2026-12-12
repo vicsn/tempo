@@ -104,16 +104,16 @@ structure formal.claims.inputs.AuthenticatedAcknowledgementsAgree where
   rows : alloc.vec.Vec
     commonware_verification_simplex.formal.environment.model.history.Round
 
-/-- [tempo_verification_executor::formal::environment::model::{tempo_verification_executor::formal::environment::model::Observation}::releases::{closure}]
-    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 59:12-62:13 -/
-@[reducible]
-def formal.environment.model.Observation.releases.closure := Unit
-
 /-- Trait declaration: [tempo_verification_executor::formal::environment::model::Chain]
     Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 71:0-74:1
     Visibility: public -/
 structure formal.environment.model.Chain (Self : Type _) where
   project : Self → Std.U64 → RustM Std.U64
   ancestor : Self → Std.U64 → Std.U64 → RustM Std.U64
+
+/-- [tempo_verification_executor::formal::environment::model::{tempo_verification_executor::formal::environment::model::Observation}::releases::{closure}]
+    Source: '../../crates/consensus/src/executor/formal/environment/model.rs', lines 59:12-62:13 -/
+@[reducible]
+def formal.environment.model.Observation.releases.closure := Unit
 
 end tempo_verification_executor

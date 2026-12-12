@@ -245,50 +245,8 @@ def formal.environment.model.evidence.witness_vote
   | formal.environment.model.evidence.Mode.Coded =>
     ok formal.environment.model.evidence.ApplicationVote.Finalize
 
-/-- [tempo_verification_fresh_validity::formal::claims::fresh_witness_has_passed_all_checks]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 17:0-34:1 -/
-def formal.claims.fresh_witness_has_passed_all_checks
-  (input : formal.claims.inputs.FreshWitnessHasPassedAllChecks) :
-  RustM Bool
-  := do
-  let av ← formal.environment.model.evidence.witness_vote input.mode
-  let b ←
-    formal.environment.model.evidence.honest_vote input.mode av input.evidence
-  if b
-  then
-    match input.evidence with
-    | formal.environment.model.evidence.Evidence.Built checks =>
-      if checks.parent_matches
-      then
-        if checks.context_matches
-        then
-          if checks.header_passed
-          then
-            if checks.execution_passed
-            then ok checks.boundary_passed
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    | formal.environment.model.evidence.Evidence.Verified checks =>
-      if checks.parent_matches
-      then
-        if checks.context_matches
-        then
-          if checks.header_passed
-          then
-            if checks.execution_passed
-            then ok checks.boundary_passed
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    | formal.environment.model.evidence.Evidence.Optimistic => ok false
-    | formal.environment.model.evidence.Evidence.DurableOnly => ok false
-  else ok true
-
 /-- [tempo_verification_fresh_validity::formal::claims::finalized_subject_is_valid]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 41:0-78:1 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 39:0-76:1 -/
 def formal.claims.finalized_subject_is_valid
   {T : Type _} (environmentmodelevidenceBindInst :
   formal.environment.model.evidence.Bind T) (bind : T)
@@ -427,7 +385,7 @@ def formal.environment.model.quorum.review_finalization
           { round with mode := m } receipts bind signer
 
 /-- [tempo_verification_fresh_validity::formal::claims::certified_application_witness]:
-    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 85:0-100:1 -/
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 17:0-32:1 -/
 def formal.claims.certified_application_witness
   {T : Type _} (environmentmodelevidenceBindInst :
   formal.environment.model.evidence.Bind T) (bind : T)
@@ -447,6 +405,48 @@ def formal.claims.certified_application_witness
                  then ok false
                  else ok true
   ok (¬ b)
+
+/-- [tempo_verification_fresh_validity::formal::claims::fresh_witness_has_passed_all_checks]:
+    Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 83:0-100:1 -/
+def formal.claims.fresh_witness_has_passed_all_checks
+  (input : formal.claims.inputs.FreshWitnessHasPassedAllChecks) :
+  RustM Bool
+  := do
+  let av ← formal.environment.model.evidence.witness_vote input.mode
+  let b ←
+    formal.environment.model.evidence.honest_vote input.mode av input.evidence
+  if b
+  then
+    match input.evidence with
+    | formal.environment.model.evidence.Evidence.Built checks =>
+      if checks.parent_matches
+      then
+        if checks.context_matches
+        then
+          if checks.header_passed
+          then
+            if checks.execution_passed
+            then ok checks.boundary_passed
+            else ok false
+          else ok false
+        else ok false
+      else ok false
+    | formal.environment.model.evidence.Evidence.Verified checks =>
+      if checks.parent_matches
+      then
+        if checks.context_matches
+        then
+          if checks.header_passed
+          then
+            if checks.execution_passed
+            then ok checks.boundary_passed
+            else ok false
+          else ok false
+        else ok false
+      else ok false
+    | formal.environment.model.evidence.Evidence.Optimistic => ok false
+    | formal.environment.model.evidence.Evidence.DurableOnly => ok false
+  else ok true
 
 /-- [tempo_verification_fresh_validity::formal::claims::callback_preserves_checked_subject]:
     Source: '../../crates/consensus/src/consensus/application/validity/formal/claims.rs', lines 106:0-118:1 -/

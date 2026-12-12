@@ -84,24 +84,24 @@ inductive rules.VerificationError (E : Type _) where
 | EpochMismatch : Std.U64 → rules.VerificationError E
 | Authentication : E → rules.VerificationError E
 
-/-- [tempo_verification_follower::formal::claims::binds_finality::{closure}::{closure}]
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 30:20-30:47 -/
-@[reducible]
-def formal.claims.binds_finality.closure.closure := Bool
-
-/-- [tempo_verification_follower::formal::claims::binds_finality::{closure}]
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 25:92-36:13 -/
-def formal.claims.binds_finality.closure :=
-  Option Bool × Std.U64 × Std.U64 × Bool
-
 /-- [tempo_verification_follower::formal::claims::finality_after_boundary::{closure}::{closure}]
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 114:70-114:91 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 37:70-37:91 -/
 @[reducible]
 def formal.claims.finality_after_boundary.closure.closure := Bool
 
 /-- [tempo_verification_follower::formal::claims::finality_after_boundary::{closure}]
-    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 113:85-118:13 -/
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 36:85-41:13 -/
 def formal.claims.finality_after_boundary.closure :=
   Option Bool × Std.U64 × Bool
+
+/-- [tempo_verification_follower::formal::claims::binds_finality::{closure}::{closure}]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 75:20-75:47 -/
+@[reducible]
+def formal.claims.binds_finality.closure.closure := Bool
+
+/-- [tempo_verification_follower::formal::claims::binds_finality::{closure}]
+    Source: '../../crates/consensus/src/finalization_verifier/formal/claims.rs', lines 70:92-81:13 -/
+def formal.claims.binds_finality.closure :=
+  Option Bool × Std.U64 × Std.U64 × Bool
 
 end tempo_verification_follower
